@@ -25,14 +25,18 @@ import dagger.hilt.android.EntryPointAccessors
 import dev.vxs.frostsoulx.db.entities.codecLabel
 import dev.vxs.frostsoulx.db.entities.containerLabel
 import dev.vxs.frostsoulx.db.entities.formattedBitrate
+import dev.vxs.frostsoulx.db.entities.formattedFileSize
 import dev.vxs.frostsoulx.db.entities.formattedSampleRate
 import dev.vxs.frostsoulx.di.LyricsHelperEntryPoint
 import androidx.media3.common.Timeline
 import dev.vxs.frostsoulx.extensions.mediaItems
 import dev.vxs.frostsoulx.extensions.metadata
+import dev.vxs.frostsoulx.extensions.toMediaItem
 import dev.vxs.frostsoulx.extensions.togglePlayPause
 import dev.vxs.frostsoulx.extensions.toggleRepeatMode
+import dev.vxs.frostsoulx.innertube.models.WatchEndpoint
 import dev.vxs.frostsoulx.models.MediaMetadata
+import dev.vxs.frostsoulx.playback.queues.YouTubeQueue
 import dev.vxs.frostsoulx.constants.PlayerBackgroundStyle
 import dev.vxs.frostsoulx.constants.PlayerDesignStyle
 import dev.vxs.frostsoulx.playback.PlayerConnection
@@ -175,6 +179,7 @@ internal fun FrostSoulPlayerAdapter(
             lyricSyncState.wordProgress,
             lyricSyncState.lineProgress,
             lyricPreviewLines,
+            currentFormat,
             audioQualityBadge,
             audioTechnicalInfo,
             outputDevice,
@@ -211,6 +216,10 @@ internal fun FrostSoulPlayerAdapter(
                 lyricPreviewLines = lyricPreviewLines,
                 audioQualityBadge = audioQualityBadge,
                 audioTechnicalInfo = audioTechnicalInfo,
+                audioBitrateLabel = currentFormat?.formattedBitrate(),
+                audioCodecLabel = currentFormat?.codecLabel()?.takeIf { it.isNotBlank() },
+                audioSampleRateLabel = currentFormat?.formattedSampleRate(),
+                audioFileSizeLabel = currentFormat?.formattedFileSize()?.takeIf { it.isNotBlank() },
                 outputDevice = outputDevice,
                 downloadProgress = downloadProgress,
                 sleepTimerActive = sleepTimerActive,
@@ -289,6 +298,17 @@ internal fun FrostSoulPlayerAdapter(
                         playerConnection.player.prepare()
                         playerConnection.player.play()
                     }
+                },
+                onPlayRecommendedSong = { recommended ->
+                    playerConnection.playQueue(
+                        YouTubeQueue(
+                            endpoint = WatchEndpoint(videoId = recommended.id),
+                            preloadItem = recommended,
+                        ),
+                    )
+                },
+                onQueueRecommendedSong = { recommended ->
+                    playerConnection.addToQueue(listOf(recommended.toMediaItem()))
                 },
             )
         }

@@ -104,11 +104,157 @@ import dev.vxs.frostsoulx.ui.frostsoul.FSText
 import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTabItem
 import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTheme
 import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulUnderlineTabBar
+import dev.vxs.frostsoulx.ui.frostsoul.rememberFrostSoulDynamicAccent
 import kotlinx.coroutines.CoroutineScope
 import java.util.Calendar
 
-private val ShelfPadding = PaddingValues(horizontal = 16.dp)
+private val HomeHorizontalPadding = 16.dp
+private val ShelfPadding = PaddingValues(horizontal = HomeHorizontalPadding)
 private val ShelfSpacing = 12.dp
+private val HeaderToShelfGap = 10.dp
+private val HomeSectionSpacing = 22.dp
+private val StandardCardCorner = 16.dp
+private val WideCardCorner = 18.dp
+private val HeroCardCorner = 24.dp
+private val StandardSquareCardWidth = 148.dp
+private val CompactCardWidth = 256.dp
+private val CompactCardHeight = 76.dp
+private val CompactArtworkSize = 54.dp
+private val PlayBadgeSize = 36.dp
+private val PlayBadgeIconSize = 18.dp
+
+@Composable
+private fun FrostSoulHomeSection(
+    title: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(HeaderToShelfGap),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        FSSectionHeader(
+            title = title,
+            actionLabel = actionLabel,
+            onAction = onAction,
+        )
+        content()
+    }
+}
+
+@Composable
+private fun FrostSoulSquareMediaCard(
+    title: String,
+    subtitle: String,
+    artworkUrl: String?,
+    onClick: () -> Unit,
+    isCurrent: Boolean = false,
+    isPlaying: Boolean = false,
+    showOpenPlayBadge: Boolean = false,
+) {
+    val isLight = FrostSoulTheme.colors.background.luminance() > 0.5f
+    val cardShape = RoundedCornerShape(StandardCardCorner)
+    val dynamicAccent = rememberFrostSoulDynamicAccent()
+
+    Column(
+        modifier = Modifier
+            .width(StandardSquareCardWidth)
+            .clickable(onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(StandardSquareCardWidth)
+                .shadow(
+                    elevation = if (isLight) 3.dp else 0.dp,
+                    shape = cardShape,
+                    clip = false,
+                    spotColor = Color(0x18000000),
+                    ambientColor = Color(0x0C000000),
+                )
+                .clip(cardShape)
+                .background(FrostSoulTheme.colors.surfaceRaised)
+                .border(
+                    width = if (isCurrent) 1.2.dp else 0.8.dp,
+                    color = if (isCurrent) {
+                        dynamicAccent.copy(alpha = 0.65f)
+                    } else {
+                        FrostSoulTheme.colors.outline.copy(alpha = if (isLight) 0.16f else 0.12f)
+                    },
+                    shape = cardShape,
+                ),
+        ) {
+            AsyncImage(
+                model = artworkUrl,
+                contentDescription = title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+
+            if (isCurrent) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.35f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(PlayBadgeSize)
+                            .clip(CircleShape)
+                            .background(dynamicAccent),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        FSIcon(
+                            painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
+                            contentDescription = null,
+                            tint = if (dynamicAccent.luminance() > 0.5f) Color.Black else Color.White,
+                            modifier = Modifier.size(PlayBadgeIconSize),
+                        )
+                    }
+                }
+            } else if (showOpenPlayBadge) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp)
+                        .size(PlayBadgeSize)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.62f))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    FSIcon(
+                        painter = painterResource(R.drawable.play),
+                        contentDescription = "Open $title",
+                        tint = Color.White,
+                        modifier = Modifier.size(PlayBadgeIconSize),
+                    )
+                }
+            }
+        }
+
+        Text(
+            text = title,
+            color = FrostSoulTheme.colors.onSurface,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        if (subtitle.isNotBlank()) {
+            Text(
+                text = subtitle,
+                color = FrostSoulTheme.colors.onSurfaceMuted,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+    }
+}
 
 @Composable
 internal fun FrostSoulHomeFeed(
@@ -286,7 +432,7 @@ internal fun FrostSoulHomeFeed(
                 top = topPadding,
                 bottom = bottomPadding,
             ),
-        verticalArrangement = Arrangement.spacedBy(FrostSoulTheme.spacing.section),
+        verticalArrangement = Arrangement.spacedBy(HomeSectionSpacing),
         modifier = modifier.fillMaxSize(),
     ) {
         // Mood / Category Chips
@@ -336,96 +482,89 @@ internal fun FrostSoulHomeFeed(
 
             // 3. QUICK PICKS
             if (quickPicks.isNotEmpty()) {
-                item(key = "frostsoul_quick_picks_header") {
-                    FSSectionHeader(
+                item(key = "frostsoul_quick_picks_section") {
+                    FrostSoulHomeSection(
                         title = "Quick picks",
                         actionLabel = "See all ›",
                         onAction = { navController.navigate("home_collection/quick_picks") },
-                    )
-                }
-                item(key = "frostsoul_quick_picks_shelf") {
-                    FrostSoulQuickPicksShelf(
-                        songs = quickPicks,
-                        mediaMetadata = mediaMetadata,
-                        isPlaying = isPlaying,
-                        playerConnection = playerConnection,
-                    )
+                    ) {
+                        FrostSoulQuickPicksShelf(
+                            songs = quickPicks,
+                            mediaMetadata = mediaMetadata,
+                            isPlaying = isPlaying,
+                            playerConnection = playerConnection,
+                        )
+                    }
                 }
             }
 
             // 4. KEEP LISTENING
             if (keepListeningItems.isNotEmpty()) {
-                item(key = "frostsoul_keep_listening_header") {
-                    FSSectionHeader(
+                item(key = "frostsoul_keep_listening_section") {
+                    FrostSoulHomeSection(
                         title = "Keep listening",
                         actionLabel = "See all ›",
                         onAction = { navController.navigate("home_collection/continue") },
-                    )
-                }
-                item(key = "frostsoul_keep_listening_shelf") {
-                    FrostSoulKeepListeningShelf(
-                        items = keepListeningItems,
-                        mediaMetadata = mediaMetadata,
-                        isPlaying = isPlaying,
-                        playerConnection = playerConnection,
-                        navController = navController,
-                    )
+                    ) {
+                        FrostSoulKeepListeningShelf(
+                            items = keepListeningItems,
+                            mediaMetadata = mediaMetadata,
+                            isPlaying = isPlaying,
+                            playerConnection = playerConnection,
+                            navController = navController,
+                        )
+                    }
                 }
             }
 
             // 5. MADE FOR YOU
-            item(key = "frostsoul_made_for_you_header") {
-                FSSectionHeader(
-                    title = "Made for you",
-                )
-            }
-            item(key = "frostsoul_made_for_you_shelf") {
-                FrostSoulMadeForYouShelf(
-                    offlineMixes = uiState.offlineMixes,
-                    playerConnection = playerConnection,
-                )
+            item(key = "frostsoul_made_for_you_section") {
+                FrostSoulHomeSection(title = "Made for you") {
+                    FrostSoulMadeForYouShelf(
+                        offlineMixes = uiState.offlineMixes,
+                        playerConnection = playerConnection,
+                    )
+                }
             }
 
             // 6. NEW RELEASES
             if (newReleases.isNotEmpty()) {
-                item(key = "frostsoul_new_releases_header") {
-                    FSSectionHeader(
+                item(key = "frostsoul_new_releases_section") {
+                    FrostSoulHomeSection(
                         title = "New releases",
                         actionLabel = "See all ›",
                         onAction = { navController.navigate("new_release") },
-                    )
-                }
-                item(key = "frostsoul_new_releases_shelf") {
-                    FrostSoulNewReleasesShelf(
-                        releases = newReleases,
-                        navController = navController,
-                    )
+                    ) {
+                        FrostSoulNewReleasesShelf(
+                            releases = newReleases,
+                            navController = navController,
+                        )
+                    }
                 }
             }
 
             // 7. TRENDING COMMUNITY PLAYLISTS
             if (communityPlaylists.isNotEmpty()) {
-                item(key = "frostsoul_community_playlists_header") {
-                    FSSectionHeader(
+                item(key = "frostsoul_community_playlists_section") {
+                    FrostSoulHomeSection(
                         title = "Trending community playlists",
                         actionLabel = "See all ›",
                         onAction = { navController.navigate("home_playlist_collection/community") },
-                    )
-                }
-                item(key = "frostsoul_community_playlists_shelf") {
-                    FrostSoulCommunityPlaylistsShelf(
-                        playlists = communityPlaylists,
-                        previewSongsByPlaylist = communityPreviewSongs,
-                        navController = navController,
-                        playerConnection = playerConnection,
-                    )
+                    ) {
+                        FrostSoulCommunityPlaylistsShelf(
+                            playlists = communityPlaylists,
+                            previewSongsByPlaylist = communityPreviewSongs,
+                            navController = navController,
+                            playerConnection = playerConnection,
+                        )
+                    }
                 }
             }
 
             // 7. SIMILAR ARTISTS
             if (similarArtistsList.isNotEmpty() || topSimilarRecommendation != null) {
-                item(key = "frostsoul_similar_artists_header") {
-                    FSSectionHeader(
+                item(key = "frostsoul_similar_artists_section") {
+                    FrostSoulHomeSection(
                         title = if (similarArtistName.isNotBlank()) "Because you listen to $similarArtistName" else "Similar artists",
                         actionLabel = "See all ›",
                         onAction = {
@@ -436,88 +575,83 @@ internal fun FrostSoulHomeFeed(
                                 navController.navigate(Screens.Library.route)
                             }
                         },
-                    )
-                }
-                item(key = "frostsoul_similar_artists_shelf") {
-                    FrostSoulSimilarArtistsShelf(
-                        artists = similarArtistsList,
-                        navController = navController,
-                    )
+                    ) {
+                        FrostSoulSimilarArtistsShelf(
+                            artists = similarArtistsList,
+                            navController = navController,
+                        )
+                    }
                 }
             }
 
             // 8. FORGOTTEN FAVORITES (Only shown when available)
             if (forgottenFavorites.isNotEmpty()) {
-                item(key = "frostsoul_forgotten_favorites_header") {
-                    FSSectionHeader(
+                item(key = "frostsoul_forgotten_favorites_section") {
+                    FrostSoulHomeSection(
                         title = "Forgotten favorites",
                         actionLabel = "See all ›",
                         onAction = { navController.navigate("home_collection/forgotten") },
-                    )
-                }
-                item(key = "frostsoul_forgotten_favorites_shelf") {
-                    FrostSoulForgottenFavoritesShelf(
-                        songs = forgottenFavorites,
-                        mediaMetadata = mediaMetadata,
-                        isPlaying = isPlaying,
-                        playerConnection = playerConnection,
-                    )
+                    ) {
+                        FrostSoulForgottenFavoritesShelf(
+                            songs = forgottenFavorites,
+                            mediaMetadata = mediaMetadata,
+                            isPlaying = isPlaying,
+                            playerConnection = playerConnection,
+                        )
+                    }
                 }
             }
 
             // 9. TRENDING SONGS FOR YOU
             if (trendingSongs.isNotEmpty()) {
-                item(key = "frostsoul_trending_songs_header") {
-                    FSSectionHeader(
+                item(key = "frostsoul_trending_songs_section") {
+                    FrostSoulHomeSection(
                         title = "Trending songs for you",
                         actionLabel = "See all ›",
                         onAction = { navController.navigate("charts") },
-                    )
-                }
-                item(key = "frostsoul_trending_songs_shelf") {
-                    FrostSoulTrendingSongsShelf(
-                        items = trendingSongs,
-                        mediaMetadata = mediaMetadata,
-                        isPlaying = isPlaying,
-                        playerConnection = playerConnection,
-                    )
+                    ) {
+                        FrostSoulTrendingSongsShelf(
+                            items = trendingSongs,
+                            mediaMetadata = mediaMetadata,
+                            isPlaying = isPlaying,
+                            playerConnection = playerConnection,
+                        )
+                    }
                 }
             }
 
             // 10. COVERS & REMIXES
             if (coversAndRemixes.isNotEmpty()) {
-                item(key = "frostsoul_covers_remixes_header") {
-                    FSSectionHeader(
+                item(key = "frostsoul_covers_remixes_section") {
+                    FrostSoulHomeSection(
                         title = "Covers & remixes",
                         actionLabel = "See all ›",
                         onAction = { navController.navigate("browse") },
-                    )
-                }
-                item(key = "frostsoul_covers_remixes_shelf") {
-                    FrostSoulTrendingSongsShelf(
-                        items = coversAndRemixes,
-                        mediaMetadata = mediaMetadata,
-                        isPlaying = isPlaying,
-                        playerConnection = playerConnection,
-                    )
+                    ) {
+                        FrostSoulTrendingSongsShelf(
+                            items = coversAndRemixes,
+                            mediaMetadata = mediaMetadata,
+                            isPlaying = isPlaying,
+                            playerConnection = playerConnection,
+                        )
+                    }
                 }
             }
 
             // 11. FEATURED PLAYLISTS FOR YOU
             if (featuredPlaylists.isNotEmpty()) {
-                item(key = "frostsoul_featured_playlists_header") {
-                    FSSectionHeader(
+                item(key = "frostsoul_featured_playlists_section") {
+                    FrostSoulHomeSection(
                         title = "Featured playlists for you",
                         actionLabel = "See all ›",
                         onAction = { navController.navigate("home_playlist_collection/featured") },
-                    )
-                }
-                item(key = "frostsoul_featured_playlists_shelf") {
-                    FrostSoulCommunityPlaylistsShelf(
-                        playlists = featuredPlaylists,
-                        navController = navController,
-                        playerConnection = playerConnection,
-                    )
+                    ) {
+                        FrostSoulCommunityPlaylistsShelf(
+                            playlists = featuredPlaylists,
+                            navController = navController,
+                            playerConnection = playerConnection,
+                        )
+                    }
                 }
             }
         }
@@ -536,20 +670,19 @@ internal fun FrostSoulHomeFeed(
 
         remainingSections.forEachIndexed { index, section ->
             val sectionKey = "${section.endpoint?.browseId ?: section.title}_$index"
-            item(key = "frostsoul_remote_header_$sectionKey") {
-                FSSectionHeader(title = section.title)
-            }
-            item(key = "frostsoul_remote_$sectionKey") {
-                HomePageSectionContent(
-                    section = section,
-                    mediaMetadata = mediaMetadata,
-                    isPlaying = isPlaying,
-                    navController = navController,
-                    playerConnection = playerConnection,
-                    menuState = menuState,
-                    haptic = haptic,
-                    scope = scope,
-                )
+            item(key = "frostsoul_remote_section_$sectionKey") {
+                FrostSoulHomeSection(title = section.title) {
+                    HomePageSectionContent(
+                        section = section,
+                        mediaMetadata = mediaMetadata,
+                        isPlaying = isPlaying,
+                        navController = navController,
+                        playerConnection = playerConnection,
+                        menuState = menuState,
+                        haptic = haptic,
+                        scope = scope,
+                    )
+                }
             }
         }
 
@@ -603,8 +736,8 @@ private fun FrostSoulHeroCarousel(
             HorizontalPager(
                 state = pagerState,
                 pageSize = PageSize.Fill,
-                contentPadding = PaddingValues(horizontal = 14.dp),
-                pageSpacing = 12.dp,
+                contentPadding = ShelfPadding,
+                pageSpacing = ShelfSpacing,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(cardHeight),
@@ -642,7 +775,7 @@ private fun FrostSoulHeroCarousel(
                     else -> "NEW DISCOVERY"
                 }
 
-                val cardShape = RoundedCornerShape(24.dp)
+                val cardShape = RoundedCornerShape(HeroCardCorner)
 
                 Box(
                     modifier = Modifier
@@ -804,9 +937,6 @@ private fun FrostSoulQuickPicksShelf(
     isPlaying: Boolean,
     playerConnection: PlayerConnection,
 ) {
-    val isLight = FrostSoulTheme.colors.background.luminance() > 0.5f
-    val cardWidth = 148.dp
-
     LazyRow(
         contentPadding = ShelfPadding,
         horizontalArrangement = Arrangement.spacedBy(ShelfSpacing),
@@ -814,88 +944,26 @@ private fun FrostSoulQuickPicksShelf(
         items(songs, key = { "quick_${it.id}" }, contentType = { "quick_pick" }) { song ->
             val isCurrent = song.id == mediaMetadata?.id
             val activePlaying = isCurrent && isPlaying
-            val cardShape = RoundedCornerShape(16.dp)
-
-            Column(
-                modifier = Modifier
-                    .width(cardWidth)
-                    .clickable {
-                        if (isCurrent) {
-                            playerConnection.player.togglePlayPause()
-                        } else {
-                            playerConnection.playQueue(
-                                ListQueue(
-                                    title = "Quick picks",
-                                    items = songs.map { it.toMediaItem() },
-                                    startIndex = songs.indexOf(song),
-                                ),
-                            )
-                        }
-                    },
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(cardWidth)
-                        .shadow(
-                            elevation = if (isLight) 3.dp else 0.dp,
-                            shape = cardShape,
-                            clip = false,
-                            spotColor = Color(0x18000000),
-                            ambientColor = Color(0x0C000000),
-                        )
-                        .clip(cardShape)
-                        .background(FrostSoulTheme.colors.surfaceRaised),
-                ) {
-                    AsyncImage(
-                        model = song.song.thumbnailUrl,
-                        contentDescription = song.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-
+            FrostSoulSquareMediaCard(
+                title = song.title,
+                subtitle = song.artists.joinToString(", ") { it.name }.ifBlank { "Various" },
+                artworkUrl = song.song.thumbnailUrl,
+                isCurrent = isCurrent,
+                isPlaying = activePlaying,
+                onClick = {
                     if (isCurrent) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.35f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                FSIcon(
-                                    painter = painterResource(if (activePlaying) R.drawable.pause else R.drawable.play),
-                                    contentDescription = null,
-                                    tint = Color.Black,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
+                        playerConnection.player.togglePlayPause()
+                    } else {
+                        playerConnection.playQueue(
+                            ListQueue(
+                                title = "Quick picks",
+                                items = songs.map { it.toMediaItem() },
+                                startIndex = songs.indexOf(song),
+                            ),
+                        )
                     }
-                }
-
-                Text(
-                    text = song.title,
-                    color = FrostSoulTheme.colors.onSurface,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                Text(
-                    text = song.artists.joinToString(", ") { it.name }.ifBlank { "Various" },
-                    color = FrostSoulTheme.colors.onSurfaceMuted,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
+                },
+            )
         }
     }
 }
@@ -913,7 +981,8 @@ private fun FrostSoulKeepListeningShelf(
     navController: NavController,
 ) {
     val isLight = FrostSoulTheme.colors.background.luminance() > 0.5f
-    val cardShape = RoundedCornerShape(16.dp)
+    val cardShape = RoundedCornerShape(StandardCardCorner)
+    val dynamicAccent = rememberFrostSoulDynamicAccent()
 
     LazyRow(
         contentPadding = ShelfPadding,
@@ -940,8 +1009,8 @@ private fun FrostSoulKeepListeningShelf(
 
             Box(
                 modifier = Modifier
-                    .width(270.dp)
-                    .height(80.dp)
+                    .width(CompactCardWidth)
+                    .height(CompactCardHeight)
                     .shadow(
                         elevation = if (isLight) 3.dp else 0.dp,
                         shape = cardShape,
@@ -953,9 +1022,9 @@ private fun FrostSoulKeepListeningShelf(
                     .background(FrostSoulTheme.colors.surfaceRaised)
                     .border(
                         1.dp,
-                        if (isCurrent) FrostSoulTheme.colors.accent.copy(alpha = 0.40f)
-                        else if (isLight) FrostSoulTheme.colors.outline.copy(alpha = 0.12f)
-                        else FrostSoulTheme.colors.outline.copy(alpha = 0.08f),
+                        if (isCurrent) dynamicAccent.copy(alpha = 0.55f)
+                        else if (isLight) FrostSoulTheme.colors.outline.copy(alpha = 0.14f)
+                        else FrostSoulTheme.colors.outline.copy(alpha = 0.10f),
                         cardShape,
                     )
                     .clickable(onClick = playItem)
@@ -963,7 +1032,7 @@ private fun FrostSoulKeepListeningShelf(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     // Artwork
@@ -974,22 +1043,22 @@ private fun FrostSoulKeepListeningShelf(
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .size(56.dp)
+                                .size(CompactArtworkSize)
                                 .clip(RoundedCornerShape(10.dp)),
                         )
                     } else {
                         Box(
                             modifier = Modifier
-                                .size(56.dp)
+                                .size(CompactArtworkSize)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(FrostSoulTheme.colors.accent.copy(alpha = 0.12f)),
+                                .background(dynamicAccent.copy(alpha = 0.12f)),
                             contentAlignment = Alignment.Center,
                         ) {
                             FSIcon(
                                 painter = painterResource(R.drawable.music_note),
                                 contentDescription = null,
-                                tint = FrostSoulTheme.colors.accent,
-                                modifier = Modifier.size(24.dp),
+                                tint = dynamicAccent,
+                                modifier = Modifier.size(22.dp),
                             )
                         }
                     }
@@ -1078,7 +1147,7 @@ private fun FrostSoulMadeForYouShelf(
     playerConnection: PlayerConnection,
 ) {
     val isLight = FrostSoulTheme.colors.background.luminance() > 0.5f
-    val cardShape = RoundedCornerShape(18.dp)
+    val cardShape = RoundedCornerShape(WideCardCorner)
 
     val defaultMixes = listOf(
         MadeForYouMix("Daily Mix", "A mix shaped by your listening", R.drawable.album, listOf(Color(0xFF2C3E50), Color(0xFF000000))),
@@ -1096,8 +1165,8 @@ private fun FrostSoulMadeForYouShelf(
             items(offlineMixes, key = { "topmix_${it.id}" }) { mix ->
                 Box(
                     modifier = Modifier
-                        .width(164.dp)
-                        .height(204.dp)
+                        .width(160.dp)
+                        .height(196.dp)
                         .shadow(
                             elevation = if (isLight) 3.dp else 0.dp,
                             shape = cardShape,
@@ -1109,7 +1178,7 @@ private fun FrostSoulMadeForYouShelf(
                                 listOf(Color(0xFF232526), Color(0xFF0B0B0B)),
                             ),
                         )
-                        .border(1.dp, FrostSoulTheme.colors.outline.copy(alpha = 0.12f), cardShape)
+                        .border(1.dp, FrostSoulTheme.colors.outline.copy(alpha = 0.14f), cardShape)
                         .clickable {
                             playerConnection.playQueue(
                                 ListQueue(title = mix.title, items = mix.tracks.map { it.toMediaItem() }),
@@ -1120,7 +1189,7 @@ private fun FrostSoulMadeForYouShelf(
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .size(36.dp)
+                            .size(PlayBadgeSize)
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.12f)),
                         contentAlignment = Alignment.Center,
@@ -1129,7 +1198,7 @@ private fun FrostSoulMadeForYouShelf(
                             painter = painterResource(R.drawable.album),
                             contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(PlayBadgeIconSize),
                         )
                     }
 
@@ -1159,8 +1228,8 @@ private fun FrostSoulMadeForYouShelf(
             items(defaultMixes, key = { it.title }) { mix ->
                 Box(
                     modifier = Modifier
-                        .width(164.dp)
-                        .height(204.dp)
+                        .width(160.dp)
+                        .height(196.dp)
                         .shadow(
                             elevation = if (isLight) 3.dp else 0.dp,
                             shape = cardShape,
@@ -1168,7 +1237,7 @@ private fun FrostSoulMadeForYouShelf(
                         )
                         .clip(cardShape)
                         .background(Brush.verticalGradient(mix.gradientColors))
-                        .border(1.dp, Color.White.copy(alpha = 0.12f), cardShape)
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), cardShape)
                         .clickable {
                             // Focus or mix action
                         }
@@ -1177,7 +1246,7 @@ private fun FrostSoulMadeForYouShelf(
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .size(36.dp)
+                            .size(PlayBadgeSize)
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center,
@@ -1186,7 +1255,7 @@ private fun FrostSoulMadeForYouShelf(
                             painter = painterResource(mix.iconRes),
                             contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(PlayBadgeIconSize),
                         )
                     }
 
@@ -1225,75 +1294,19 @@ private fun FrostSoulNewReleasesShelf(
     releases: List<AlbumItem>,
     navController: NavController,
 ) {
-    val isLight = FrostSoulTheme.colors.background.luminance() > 0.5f
-    val cardShape = RoundedCornerShape(16.dp)
-    val cardWidth = 156.dp
-
     LazyRow(
         contentPadding = ShelfPadding,
         horizontalArrangement = Arrangement.spacedBy(ShelfSpacing),
     ) {
         items(releases, key = { "release_${it.id}" }, contentType = { "new_release" }) { release ->
-            Column(
-                modifier = Modifier
-                    .width(cardWidth)
-                    .clickable { navController.navigate("album/${release.id}") },
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(cardWidth)
-                        .shadow(
-                            elevation = if (isLight) 3.dp else 0.dp,
-                            shape = cardShape,
-                            clip = false,
-                            spotColor = Color(0x18000000),
-                            ambientColor = Color(0x0C000000),
-                        )
-                        .clip(cardShape)
-                        .background(FrostSoulTheme.colors.surfaceRaised),
-                ) {
-                    AsyncImage(
-                        model = release.thumbnail,
-                        contentDescription = release.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(8.dp)
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.58f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        FSIcon(
-                            painter = painterResource(R.drawable.play),
-                            contentDescription = "Open ${release.title}",
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-                Text(
-                    text = release.title,
-                    color = FrostSoulTheme.colors.onSurface,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                Text(
-                    text = release.artists.orEmpty().joinToString(", ") { it.name }
-                        .ifBlank { release.year?.toString() ?: "New release" },
-                    color = FrostSoulTheme.colors.onSurfaceMuted,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
+            FrostSoulSquareMediaCard(
+                title = release.title,
+                subtitle = release.artists.orEmpty().joinToString(", ") { it.name }
+                    .ifBlank { release.year?.toString() ?: "New release" },
+                artworkUrl = release.thumbnail,
+                showOpenPlayBadge = true,
+                onClick = { navController.navigate("album/${release.id}") },
+            )
         }
     }
 }
@@ -1310,7 +1323,7 @@ private fun FrostSoulCommunityPlaylistsShelf(
     playerConnection: PlayerConnection,
 ) {
     val isLight = FrostSoulTheme.colors.background.luminance() > 0.5f
-    val cardShape = RoundedCornerShape(20.dp)
+    val cardShape = RoundedCornerShape(WideCardCorner)
 
     LazyRow(
         contentPadding = ShelfPadding,
@@ -1328,8 +1341,8 @@ private fun FrostSoulCommunityPlaylistsShelf(
 
             Box(
                 modifier = Modifier
-                    .width(310.dp)
-                    .height(176.dp)
+                    .width(304.dp)
+                    .height(172.dp)
                     .shadow(
                         elevation = if (isLight) 3.dp else 0.dp,
                         shape = cardShape,
@@ -1341,8 +1354,8 @@ private fun FrostSoulCommunityPlaylistsShelf(
                     .background(FrostSoulTheme.colors.surfaceRaised)
                     .border(
                         1.dp,
-                        if (isLight) FrostSoulTheme.colors.outline.copy(alpha = 0.12f)
-                        else FrostSoulTheme.colors.outline.copy(alpha = 0.08f),
+                        if (isLight) FrostSoulTheme.colors.outline.copy(alpha = 0.14f)
+                        else FrostSoulTheme.colors.outline.copy(alpha = 0.10f),
                         cardShape,
                     )
                     .clickable { navController.navigate("online_playlist/${playlist.id}") }
@@ -1369,7 +1382,7 @@ private fun FrostSoulCommunityPlaylistsShelf(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .padding(8.dp)
-                                .size(34.dp)
+                                .size(PlayBadgeSize)
                                 .clip(CircleShape)
                                 .background(Color.White)
                                 .clickable(onClick = playPlaylist),
@@ -1379,7 +1392,7 @@ private fun FrostSoulCommunityPlaylistsShelf(
                                 painter = painterResource(R.drawable.play),
                                 contentDescription = "Play ${playlist.title}",
                                 tint = Color.Black,
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(PlayBadgeIconSize),
                             )
                         }
                     }
@@ -1434,18 +1447,18 @@ private fun FrostSoulSimilarArtistsShelf(
 ) {
     LazyRow(
         contentPadding = ShelfPadding,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(ShelfSpacing),
     ) {
         items(artists, key = { "artist_${it.id}" }, contentType = { "artist" }) { artist ->
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .width(88.dp)
+                    .width(92.dp)
                     .clickable { navController.navigate("artist/${artist.id}") },
             ) {
                 Box(
                     modifier = Modifier
-                        .size(86.dp)
+                        .size(84.dp)
                         .clip(CircleShape)
                         .background(FrostSoulTheme.colors.surfaceRaised)
                         .border(1.dp, FrostSoulTheme.colors.outline.copy(alpha = 0.20f), CircleShape),
@@ -1496,7 +1509,8 @@ private fun FrostSoulForgottenFavoritesShelf(
     playerConnection: PlayerConnection,
 ) {
     val isLight = FrostSoulTheme.colors.background.luminance() > 0.5f
-    val cardShape = RoundedCornerShape(14.dp)
+    val cardShape = RoundedCornerShape(StandardCardCorner)
+    val dynamicAccent = rememberFrostSoulDynamicAccent()
 
     LazyRow(
         contentPadding = ShelfPadding,
@@ -1522,8 +1536,8 @@ private fun FrostSoulForgottenFavoritesShelf(
 
             Box(
                 modifier = Modifier
-                    .width(240.dp)
-                    .height(68.dp)
+                    .width(CompactCardWidth)
+                    .height(CompactCardHeight)
                     .shadow(
                         elevation = if (isLight) 3.dp else 0.dp,
                         shape = cardShape,
@@ -1533,16 +1547,17 @@ private fun FrostSoulForgottenFavoritesShelf(
                     .background(FrostSoulTheme.colors.surfaceRaised)
                     .border(
                         1.dp,
-                        if (isLight) FrostSoulTheme.colors.outline.copy(alpha = 0.12f)
-                        else FrostSoulTheme.colors.outline.copy(alpha = 0.08f),
+                        if (isCurrent) dynamicAccent.copy(alpha = 0.55f)
+                        else if (isLight) FrostSoulTheme.colors.outline.copy(alpha = 0.14f)
+                        else FrostSoulTheme.colors.outline.copy(alpha = 0.10f),
                         cardShape,
                     )
                     .clickable(onClick = playSong)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     AsyncImage(
@@ -1550,7 +1565,7 @@ private fun FrostSoulForgottenFavoritesShelf(
                         contentDescription = song.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(50.dp)
+                            .size(CompactArtworkSize)
                             .clip(RoundedCornerShape(10.dp)),
                     )
 
@@ -1579,7 +1594,7 @@ private fun FrostSoulForgottenFavoritesShelf(
                         Text(
                             text = relativeTime,
                             color = FrostSoulTheme.colors.onSurfaceMuted,
-                            fontSize = 11.sp,
+                            fontSize = 11.5.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1587,7 +1602,7 @@ private fun FrostSoulForgottenFavoritesShelf(
 
                     Box(
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(PlayBadgeSize)
                             .clip(CircleShape)
                             .background(FrostSoulTheme.colors.surfaceGlassStrong),
                         contentAlignment = Alignment.Center,
@@ -1596,7 +1611,7 @@ private fun FrostSoulForgottenFavoritesShelf(
                             painter = painterResource(if (activePlaying) R.drawable.pause else R.drawable.play),
                             contentDescription = null,
                             tint = FrostSoulTheme.colors.onSurface,
-                            modifier = Modifier.size(15.dp),
+                            modifier = Modifier.size(16.dp),
                         )
                     }
                 }
@@ -1616,10 +1631,6 @@ private fun FrostSoulTrendingSongsShelf(
     isPlaying: Boolean,
     playerConnection: PlayerConnection,
 ) {
-    val isLight = FrostSoulTheme.colors.background.luminance() > 0.5f
-    val cardWidth = 144.dp
-    val cardShape = RoundedCornerShape(16.dp)
-
     LazyRow(
         contentPadding = ShelfPadding,
         horizontalArrangement = Arrangement.spacedBy(ShelfSpacing),
@@ -1641,88 +1652,28 @@ private fun FrostSoulTrendingSongsShelf(
             val isCurrent = id == mediaMetadata?.id
             val activePlaying = isCurrent && isPlaying
 
-            Column(
-                modifier = Modifier
-                    .width(cardWidth)
-                    .clickable {
-                        when (item) {
-                            is Song -> {
-                                if (isCurrent) playerConnection.player.togglePlayPause()
-                                else playerConnection.playQueue(ListQueue(items = listOf(item.toMediaItem())))
-                            }
-                            is SongItem -> {
-                                if (isCurrent) playerConnection.player.togglePlayPause()
-                                else {
-                                    val endpoint = item.endpoint ?: WatchEndpoint(videoId = item.id)
-                                    playerConnection.playQueue(YouTubeQueue(endpoint, item.toMediaMetadata()))
-                                }
-                            }
+            FrostSoulSquareMediaCard(
+                title = title,
+                subtitle = artist,
+                artworkUrl = artworkUrl,
+                isCurrent = isCurrent,
+                isPlaying = activePlaying,
+                onClick = {
+                    when (item) {
+                        is Song -> {
+                            if (isCurrent) playerConnection.player.togglePlayPause()
+                            else playerConnection.playQueue(ListQueue(items = listOf(item.toMediaItem())))
                         }
-                    },
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(cardWidth)
-                        .shadow(
-                            elevation = if (isLight) 3.dp else 0.dp,
-                            shape = cardShape,
-                            clip = false,
-                        )
-                        .clip(cardShape)
-                        .background(FrostSoulTheme.colors.surfaceRaised),
-                ) {
-                    AsyncImage(
-                        model = artworkUrl,
-                        contentDescription = title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-
-                    if (isCurrent) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.35f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                FSIcon(
-                                    painter = painterResource(if (activePlaying) R.drawable.pause else R.drawable.play),
-                                    contentDescription = null,
-                                    tint = Color.Black,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                        is SongItem -> {
+                            if (isCurrent) playerConnection.player.togglePlayPause()
+                            else {
+                                val endpoint = item.endpoint ?: WatchEndpoint(videoId = item.id)
+                                playerConnection.playQueue(YouTubeQueue(endpoint, item.toMediaMetadata()))
                             }
                         }
                     }
-                }
-
-                Text(
-                    text = title,
-                    color = FrostSoulTheme.colors.onSurface,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                if (artist.isNotBlank()) {
-                    Text(
-                        text = artist,
-                        color = FrostSoulTheme.colors.onSurfaceMuted,
-                        fontSize = 11.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
-            }
+                },
+            )
         }
     }
 }

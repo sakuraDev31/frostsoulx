@@ -262,11 +262,15 @@ import dev.vxs.frostsoulx.recommendation.RecommendationBehaviorTracker
 import dev.vxs.frostsoulx.recommendation.RecommendationContext
 import dev.vxs.frostsoulx.recommendation.RecommendationQueueState
 import dev.vxs.frostsoulx.recommendation.RecommendationSignalType
+import dev.vxs.frostsoulx.recommendation.SessionState
 import dev.vxs.frostsoulx.recommendation.SongFeatureVector
+import dev.vxs.frostsoulx.recommendation.SongInteractionStats
+import dev.vxs.frostsoulx.recommendation.UserTasteProfile
 import dev.vxs.frostsoulx.recommendation.IntelligenceEvent
 import dev.vxs.frostsoulx.recommendation.IntelligenceEventType
 import dev.vxs.frostsoulx.recommendation.IntelligenceSnapshot
 import dev.vxs.frostsoulx.recommendation.IntelligenceTelemetryStore
+import dev.vxs.frostsoulx.taste.GetTasteProfileUseCase
 import dev.vxs.frostsoulx.playback.queues.EmptyQueue
 import dev.vxs.frostsoulx.playback.queues.ListQueue
 import dev.vxs.frostsoulx.playback.queues.Queue
@@ -366,6 +370,9 @@ class MusicService :
 
     @Inject
     lateinit var intelligenceTelemetryStore: IntelligenceTelemetryStore
+
+    @Inject
+    lateinit var getTasteProfileUseCase: GetTasteProfileUseCase
 
     @Inject
     lateinit var downloadUtil: DownloadUtil
@@ -4157,11 +4164,19 @@ class MusicService :
                     if (generation != infiniteQueueGeneration) return@launch
 
                     if (newItems.isNotEmpty()) {
+                        val tasteProfileData =
+                            withContext(Dispatchers.IO) {
+                                runCatching { getTasteProfileUseCase(forceRefresh = false).getOrNull() }.getOrNull()
+                            }
                         val additionalCandidates =
                             withContext(Dispatchers.IO) {
                                 val localSongs =
                                     runCatching { database.homeRecommendationCandidates(limit = 96) }
                                         .getOrDefault(emptyList())
+                                val storedFeatures =
+                                    runCatching {
+                                        database.recommendationFeatures(localSongs.map { it.id })
+                                    }.getOrDefault(emptyList()).associateBy { it.songId }
                                 val seedArtist = currentMeta.artists.firstOrNull()?.name.orEmpty()
                                 val seedTitle = currentMeta.title
                                 val cachedKnowledge =
@@ -4178,27 +4193,94 @@ class MusicService :
                                         .associateBy { value ->
                                             "${value.artist.trim().lowercase()}\u0000${value.track.orEmpty().trim().lowercase()}"
                                         }
+                                val longTermArtistAffinity = tasteProfileData?.artistAffinity.orEmpty()
                                 localSongs.mapNotNull { song ->
                                     val metadata = song.toMediaMetadata()
-                                    val artist = metadata.artists.firstOrNull()?.name.orEmpty()
+                                    val primaryArtist = metadata.artists.firstOrNull()
+                                    val artist = primaryArtist?.name.orEmpty()
+                                    val artistId = primaryArtist?.id
                                     val key = "${artist.trim().lowercase()}\u0000${metadata.title.trim().lowercase()}"
                                     val knowledge = knowledgeKeys[key]
+                                    val stored = storedFeatures[metadata.id]
+                                    val isLongTermFavorite =
+                                        (artistId != null && (longTermArtistAffinity[artistId] ?: 0f) > 0.25f) ||
+                                            song.song.liked ||
+                                            song.song.totalPlayTime > 0L
+                                    val artistTokens =
+                                        metadata.artists
+                                            .mapNotNull { it.name.trim().lowercase().takeIf(String::isNotBlank) }
+                                            .associateWith { 1.0f }
                                     RecommendationCandidate(
                                         track = metadata,
                                         feature = SongFeatureVector(
                                             songId = metadata.id,
-                                            artistId = metadata.artists.firstOrNull()?.id,
+                                            artistId = artistId ?: artist.trim().lowercase().takeIf(String::isNotBlank),
                                             albumId = metadata.album?.id,
+                                            genreDistribution = artistTokens,
+                                            moodDistribution = if (song.song.liked) mapOf("favorite" to 1f) else emptyMap(),
                                             lastFmSimilarity = knowledge?.score?.let { mapOf("lastfm" to it) }.orEmpty(),
+                                            interaction = SongInteractionStats(
+                                                plays = if (song.song.totalPlayTime > 0L) 1 else 0,
+                                                likes = if (song.song.liked) 1 else 0,
+                                                skips = if ((stored?.skipScore ?: 0f) > 0.6f) 1 else 0,
+                                            ),
                                         ),
-                                        source = if (knowledge != null) CandidateSource.LastFm else CandidateSource.Library,
+                                        source =
+                                            when {
+                                                knowledge != null -> CandidateSource.LastFm
+                                                isLongTermFavorite -> CandidateSource.Library
+                                                else -> CandidateSource.Recent
+                                            },
                                     )
                                 }
                             }
+                        val recentItemsMetadata =
+                            (0 until player.mediaItemCount)
+                                .mapNotNull { player.getMediaItemAt(it).metadata }
+                                .takeLast(16)
                         val recentIds =
                             (0 until player.mediaItemCount)
                                 .map { player.getMediaItemAt(it).mediaId }
                                 .takeLast(20)
+                        val sessionArtistIds =
+                            (currentMeta.artists + recentItemsMetadata.flatMap { it.artists })
+                                .mapNotNull { artist ->
+                                    artist.id?.takeIf(String::isNotBlank)
+                                        ?: artist.name.trim().lowercase().takeIf(String::isNotBlank)
+                                }
+                                .distinct()
+                                .takeLast(12)
+                        val sessionGenreMap =
+                            (currentMeta.artists + recentItemsMetadata.flatMap { it.artists })
+                                .mapNotNull { it.name.trim().lowercase().takeIf(String::isNotBlank) }
+                                .groupingBy { it }
+                                .eachCount()
+                                .mapValues { (_, count) -> count.toFloat() }
+                        val currentTimeMs = System.currentTimeMillis()
+                        val sessionState = SessionState(
+                            sessionId = currentTimeMs.coerceAtLeast(1L),
+                            startedAtMs = currentTimeMs,
+                            lastEventAtMs = currentTimeMs,
+                            genreDistribution = sessionGenreMap,
+                            moodDistribution = if (currentMeta.liked) mapOf("favorite" to 1f) else mapOf("session" to 1f),
+                            recentSongIds = recentIds,
+                            recentArtistIds = sessionArtistIds,
+                        )
+                        val userTasteProfile = UserTasteProfile(
+                            generatedAtMs = tasteProfileData?.generatedAtMs ?: currentTimeMs,
+                            artistAffinity = tasteProfileData?.artistAffinity.orEmpty(),
+                            songAffinity =
+                                additionalCandidates
+                                    .filter { it.feature.interaction.likes > 0 || it.feature.interaction.plays > 0 }
+                                    .associate { it.track.id to if (it.feature.interaction.likes > 0) 0.85f else 0.55f },
+                            longTermGenres =
+                                tasteProfileData?.topArtists
+                                    ?.associate { it.name.trim().lowercase() to it.share }
+                                    .orEmpty(),
+                            shortTermGenres = sessionGenreMap,
+                            explorationPreference = 0.45f,
+                            familiarityPreference = 0.55f,
+                        )
                         val now = LocalDateTime.now()
                         val recommendationContext = RecommendationContext(
                             hourOfDay = now.hour,
@@ -4214,6 +4296,8 @@ class MusicService :
                                 generatedSongIds = autoAddedMediaIds.toList(),
                                 isLocked = playbackCore?.state?.value?.queueEditLocked == true,
                             ),
+                            sessionState = sessionState,
+                            userProfile = userTasteProfile,
                             autoplayEnabled = true,
                         )
                         val autoplayStartedAtNs = System.nanoTime()

@@ -10,9 +10,14 @@ package dev.vxs.frostsoulx.ui.player.frostsoul
 import dev.vxs.frostsoulx.ui.player.LyricsZoomContainer
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -31,15 +36,25 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.TextButton
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
+import dev.vxs.frostsoulx.constants.BlurRadiusKey
+import dev.vxs.frostsoulx.constants.GlassGrainIntensityKey
 import dev.vxs.frostsoulx.ui.frostsoul.FSIcon as Icon
 import dev.vxs.frostsoulx.ui.frostsoul.FSText as Text
 import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTheme
+import dev.vxs.frostsoulx.ui.frostsoul.LocalFrostSoulHazeState
+import dev.vxs.frostsoulx.ui.frostsoul.rememberFrostSoulDynamicAccent
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -277,6 +292,22 @@ internal fun FSLyrics(
             }
         }
 
+        // Ambient bottom gradient fade & blur shadow beneath the lyric utility tab bar
+        Box(
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(144.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.45f to Color.Black.copy(alpha = 0.42f),
+                            1.0f to Color.Black.copy(alpha = 0.80f),
+                        ),
+                    ),
+        )
+
         FrostSoulLyricsBottomControls(
             onToggleLike = onToggleLike,
             onTogglePlayPause = onTogglePlayPause,
@@ -311,16 +342,65 @@ internal fun FSLyrics(
             },
         )
 
+        // Blur + ambient shadow scrim beneath the open utility page (Sync offset / Translation picker)
+        AnimatedVisibility(
+            visible = showOffsetDialog || languageMenuExpanded,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(150)),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            val hazeState = LocalFrostSoulHazeState.current
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .hazeBlur(
+                            input = HazeInput.Sources(hazeState),
+                            style = HazeBlurStyle {
+                                blurRadius(26.dp)
+                                noiseFactor(0.05f)
+                                backgroundColor(Color.Transparent)
+                                fallbackColorEffect(HazeColorEffect.tint(Color.Black.copy(alpha = 0.56f)))
+                            },
+                        )
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to Color.Black.copy(alpha = 0.36f),
+                                0.6f to Color.Black.copy(alpha = 0.58f),
+                                1.0f to Color.Black.copy(alpha = 0.78f),
+                            ),
+                        )
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) {
+                            showOffsetDialog = false
+                            languageMenuExpanded = false
+                        },
+            )
+        }
+
         if (showOffsetDialog) {
+            val offsetAccent = rememberFrostSoulDynamicAccent()
             AlertDialog(
                 onDismissRequest = { showOffsetDialog = false },
-                title = { Text("Lyrics sync offset") },
+                containerColor = Color(0xFF13151C).copy(alpha = 0.94f),
+                tonalElevation = 12.dp,
+                shape = RoundedCornerShape(28.dp),
+                title = {
+                    Text(
+                        text = "Lyrics sync offset",
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                },
                 text = {
                     Column {
                         Text(
                             text = "%+d ms".format(draftOffsetMs),
-                            color = Color.White,
-                            fontSize = 18.sp,
+                            color = offsetAccent,
+                            fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
                         )
                         Slider(
@@ -328,6 +408,11 @@ internal fun FSLyrics(
                             onValueChange = { draftOffsetMs = it.toLong() },
                             valueRange = -5_000f..5_000f,
                             steps = 99,
+                            colors = SliderDefaults.colors(
+                                thumbColor = offsetAccent,
+                                activeTrackColor = offsetAccent,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.18f),
+                            ),
                         )
                         Text(
                             text = "Positive values advance lyric selection; negative values delay it.",
@@ -343,10 +428,10 @@ internal fun FSLyrics(
                             applyLyricsOffset(draftOffsetMs)
                             showOffsetDialog = false
                         },
-                    ) { Text("Apply") }
+                    ) { Text("Apply", color = offsetAccent, fontWeight = FontWeight.SemiBold) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showOffsetDialog = false }) { Text("Cancel") }
+                    TextButton(onClick = { showOffsetDialog = false }) { Text("Cancel", color = FrostSoulOnSurfaceMuted) }
                 },
             )
         }
@@ -392,25 +477,61 @@ private fun BoxScope.FrostSoulLyricsBottomControls(
     currentOffsetMs: Long,
     onOpenOffset: () -> Unit,
 ) {
-    // Floating action pill: kept centred with a fixed bottom offset and uniform 6.dp inner
-    // padding so Refresh / Translate / Like and the play button share one baseline and the
-    // pill never clips against the screen edge.
+    val dynamicAccent = rememberFrostSoulDynamicAccent()
+    val hazeState = LocalFrostSoulHazeState.current
+    val (glassGrain) = rememberPreference(GlassGrainIntensityKey, defaultValue = 0.35f)
+    val (glassBlurRadius) = rememberPreference(BlurRadiusKey, defaultValue = 32f)
+    val safeGrain = glassGrain.coerceIn(0f, 1f)
+    val safeBlur = glassBlurRadius.coerceIn(0f, 64f)
+    val dockShape = RoundedCornerShape(32.dp)
+    val playIconTint = if (dynamicAccent.luminance() > 0.5f) Color(0xFF121418) else Color.White
+
+    // Redesigned frosted Material Glass utility dock with blurred shadow beneath it.
     Row(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
         modifier =
             Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 22.dp)
+                .padding(bottom = 20.dp)
                 .shadow(
-                    elevation = 8.dp,
-                    shape = RoundedCornerShape(30.dp),
+                    elevation = 18.dp,
+                    shape = dockShape,
                     clip = false,
-                    spotColor = Color.Black.copy(alpha = 0.34f),
-                    ambientColor = Color.Black.copy(alpha = 0.16f),
+                    spotColor = dynamicAccent.copy(alpha = 0.30f),
+                    ambientColor = Color.Black.copy(alpha = 0.55f),
                 )
-                .background(Color.Black.copy(alpha = 0.82f), RoundedCornerShape(30.dp))
-                .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                .clip(dockShape)
+                .hazeBlur(
+                    input = HazeInput.Sources(hazeState),
+                    style = HazeBlurStyle {
+                        blurRadius(safeBlur.dp)
+                        noiseFactor((safeGrain * 0.14f).coerceIn(0f, 0.14f))
+                        backgroundColor(Color.Transparent)
+                        fallbackColorEffect(HazeColorEffect.tint(Color(0xFF101218).copy(alpha = 0.84f)))
+                    },
+                )
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color(0xFF141720).copy(alpha = 0.80f),
+                            dynamicAccent.copy(alpha = 0.14f),
+                            Color(0xFF0E1016).copy(alpha = 0.88f),
+                        ),
+                    ),
+                )
+                .border(
+                    width = 1.dp,
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            dynamicAccent.copy(alpha = 0.42f),
+                            Color.White.copy(alpha = 0.24f),
+                            dynamicAccent.copy(alpha = 0.38f),
+                        ),
+                    ),
+                    shape = dockShape,
+                )
+                .padding(start = 8.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
     ) {
         LyricsActionButton(
             painter = painterResource(R.drawable.tune),
@@ -419,6 +540,7 @@ private fun BoxScope.FrostSoulLyricsBottomControls(
             onClick = onOpenOffset,
             enabled = !isRefetchingLyrics && !isTranslating,
             active = currentOffsetMs != 0L,
+            accent = dynamicAccent,
         )
         LyricsActionButton(
             painter = painterResource(R.drawable.sync),
@@ -427,6 +549,7 @@ private fun BoxScope.FrostSoulLyricsBottomControls(
             onClick = onRefetchLyrics,
             enabled = !isRefetchingLyrics && !isTranslating,
             active = isRefetchingLyrics,
+            accent = dynamicAccent,
         )
         Box {
             LyricsActionButton(
@@ -440,18 +563,19 @@ private fun BoxScope.FrostSoulLyricsBottomControls(
                 },
                 enabled = !isRefetchingLyrics,
                 active = showTranslation || isTranslating,
+                accent = dynamicAccent,
             )
             if (languageMenuExpanded) {
                 AlertDialog(
                     onDismissRequest = { onLanguageMenuExpandedChange(false) },
-                    containerColor = FrostSoulTheme.colors.surfaceRaised,
-                    tonalElevation = AlertDialogDefaults.TonalElevation,
+                    containerColor = Color(0xFF13151C).copy(alpha = 0.94f),
+                    tonalElevation = 12.dp,
                     shape = RoundedCornerShape(28.dp),
                     title = {
                         Column {
                             Text(
                                 text = "Translate lyrics",
-                                color = FrostSoulTheme.colors.onSurface,
+                                color = Color.White,
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
@@ -479,15 +603,20 @@ private fun BoxScope.FrostSoulLyricsBottomControls(
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(16.dp))
                                         .background(
-                                            if (selected) FrostSoulTheme.colors.accentBright.copy(alpha = 0.16f)
-                                            else FrostSoulTheme.colors.surface.copy(alpha = 0.42f),
+                                            if (selected) dynamicAccent.copy(alpha = 0.18f)
+                                            else Color.White.copy(alpha = 0.06f),
+                                        )
+                                        .border(
+                                            width = 0.8.dp,
+                                            color = if (selected) dynamicAccent.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.10f),
+                                            shape = RoundedCornerShape(16.dp),
                                         )
                                         .clickable { onChooseTranslationLanguage(language.code) }
                                         .padding(horizontal = 14.dp, vertical = 12.dp),
                                 ) {
                                     Text(
                                         text = language.name,
-                                        color = if (selected) FrostSoulTheme.colors.accentBright else FrostSoulTheme.colors.onSurface,
+                                        color = if (selected) dynamicAccent else Color.White,
                                         fontSize = 15.sp,
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                         modifier = Modifier.weight(1f),
@@ -495,7 +624,7 @@ private fun BoxScope.FrostSoulLyricsBottomControls(
                                     if (selected) {
                                         Text(
                                             text = "Selected",
-                                            color = FrostSoulTheme.colors.accentBright,
+                                            color = dynamicAccent,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.SemiBold,
                                         )
@@ -506,7 +635,7 @@ private fun BoxScope.FrostSoulLyricsBottomControls(
                     },
                     confirmButton = {
                         TextButton(onClick = { onLanguageMenuExpandedChange(false) }) {
-                            Text("Cancel", color = FrostSoulTheme.colors.accentBright)
+                            Text("Cancel", color = dynamicAccent)
                         }
                     },
                 )
@@ -519,13 +648,16 @@ private fun BoxScope.FrostSoulLyricsBottomControls(
             onClick = onToggleLike,
             enabled = !isRefetchingLyrics && !isTranslating,
             active = isLiked,
+            accent = dynamicAccent,
         )
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .padding(start = 4.dp)
                 .size(46.dp)
-                .background(FrostSoulTheme.colors.accentBright, androidx.compose.foundation.shape.CircleShape)
+                .clip(CircleShape)
+                .background(dynamicAccent)
+                .border(0.9.dp, Color.White.copy(alpha = 0.28f), CircleShape)
                 .clickable(
                     enabled = !isRefetchingLyrics && !isTranslating,
                     interactionSource = remember { MutableInteractionSource() },
@@ -536,7 +668,7 @@ private fun BoxScope.FrostSoulLyricsBottomControls(
             Icon(
                 painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
                 contentDescription = "Play or pause",
-                tint = FrostSoulTheme.colors.surface,
+                tint = playIconTint,
                 modifier = Modifier.size(19.dp),
             )
         }
@@ -551,32 +683,42 @@ private fun LyricsActionButton(
     onClick: () -> Unit,
     enabled: Boolean,
     active: Boolean,
+    accent: Color,
 ) {
-    // Fixed-width slot keeps the icon perfectly centred over its label regardless of the
-    // label's text width, so the pill's items stay evenly spaced.
+    val slotShape = RoundedCornerShape(22.dp)
+    val fillAlpha = if (active) 0.18f else 0f
+    val borderAlpha = if (active) 0.40f else 0f
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
-        modifier = Modifier.width(54.dp),
+        modifier =
+            Modifier
+                .width(56.dp)
+                .clip(slotShape)
+                .background(accent.copy(alpha = fillAlpha), slotShape)
+                .border(0.8.dp, accent.copy(alpha = borderAlpha), slotShape)
+                .clickable(
+                    enabled = enabled,
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onClick,
+                )
+                .padding(vertical = 6.dp),
     ) {
-        FSIconButton(
+        Icon(
             painter = painter,
             contentDescription = contentDescription,
-            onClick = onClick,
-            enabled = enabled,
-            active = active,
-            compact = true,
-            buttonSize = 26.dp,
-            iconSize = 20.dp,
-            showContainer = false,
+            tint = if (active) accent else Color.White.copy(alpha = 0.86f),
+            modifier = Modifier.size(20.dp),
         )
         Text(
             text = label,
-            color = if (active) FrostSoulTheme.colors.accentBright else FrostSoulOnSurfaceMuted,
+            color = if (active) accent else FrostSoulOnSurfaceMuted,
             fontSize = LyricsControlLabelSize,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 2.dp),
+            modifier = Modifier.padding(top = 3.dp),
         )
     }
 }

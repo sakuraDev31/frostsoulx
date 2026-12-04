@@ -60,7 +60,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -160,16 +159,23 @@ import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.size.Size
 import coil3.toBitmap
+import dev.vxs.frostsoulx.LocalDatabase
 import dev.vxs.frostsoulx.R
 import dev.vxs.frostsoulx.constants.PlayerBackgroundStyle
 import dev.vxs.frostsoulx.constants.PlayerDesignStyle
 import dev.vxs.frostsoulx.lyrics.core.LyricsLine
 import dev.vxs.frostsoulx.innertube.YouTube
+import dev.vxs.frostsoulx.innertube.models.MediaInfo
+import dev.vxs.frostsoulx.innertube.models.SongItem
+import dev.vxs.frostsoulx.innertube.models.WatchEndpoint
+import dev.vxs.frostsoulx.models.MediaMetadata
+import dev.vxs.frostsoulx.models.toMediaMetadata
 import dev.vxs.frostsoulx.ui.frostsoul.FSButton
 import dev.vxs.frostsoulx.ui.frostsoul.MinimalistMetadataChip
 import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTheme
 import dev.vxs.frostsoulx.ui.player.CanvasArtworkPlayer
 import dev.vxs.frostsoulx.ui.theme.PlayerColorExtractor
+import dev.vxs.frostsoulx.utils.makeTimeString
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -181,6 +187,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withContext
 import java.util.LinkedHashMap
 import kotlin.math.cos
@@ -405,7 +412,11 @@ internal fun FrostSoulPlayer(
                                     },
                                 )
                             }
-                        FrostSoulPage.Recommendations -> FrostSoulRecommendationsPage(uiState = uiState, actions = actions)
+                        FrostSoulPage.Recommendations -> FrostSoulRecommendationsPage(
+                            uiState = uiState,
+                            actions = actions,
+                            onOpenArtist = onOpenArtist,
+                        )
                     }
                 }
             }
@@ -435,11 +446,36 @@ internal fun FrostSoulPlayer(
                 }
             }
         }
-        // Dim only the player behind the sheet; tapping outside or Back closes the queue.
-        if (queueVisible) {
+        // Blurred shadow scrim beneath the song queue page; tapping outside or Back closes the queue.
+        AnimatedVisibility(
+            visible = queueVisible,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(140)),
+            modifier = Modifier.fillMaxSize(),
+        ) {
             val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f || FrostSoulTheme.colors.background.luminance() > 0.5f
+            val hazeState = LocalFrostSoulHazeState.current
             Box(
-                Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (isLight) 0.32f else 0.62f))
+                Modifier
+                    .fillMaxSize()
+                    .hazeBlur(
+                        input = HazeInput.Sources(hazeState),
+                        style = HazeBlurStyle {
+                            blurRadius(28.dp)
+                            noiseFactor(0.05f)
+                            backgroundColor(Color.Transparent)
+                            fallbackColorEffect(
+                                HazeColorEffect.tint(Color.Black.copy(alpha = if (isLight) 0.36f else 0.62f)),
+                            )
+                        },
+                    )
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Black.copy(alpha = if (isLight) 0.24f else 0.44f),
+                            0.45f to Color.Black.copy(alpha = if (isLight) 0.42f else 0.66f),
+                            1.0f to Color.Black.copy(alpha = if (isLight) 0.62f else 0.86f),
+                        ),
+                    )
                     .clickable(
                         interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                         indication = null,
@@ -453,25 +489,39 @@ internal fun FrostSoulPlayer(
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
         ) {
             val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f || FrostSoulTheme.colors.background.luminance() > 0.5f
-            val queueSheetBackground = if (isLight) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFF202020)
+            val queueShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+            val queueSheetBackground = if (isLight) Color(0xFFF6F7FB).copy(alpha = 0.94f) else Color(0xFF14161D).copy(alpha = 0.93f)
             val queueSheetOnSurface = if (isLight) MaterialTheme.colorScheme.onSurface else Color.White
-            val queueSheetMuted = if (isLight) MaterialTheme.colorScheme.onSurfaceVariant else Color.White.copy(alpha = 0.42f)
-            val queueSheetBorder = if (isLight) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f) else Color.White.copy(alpha = 0.12f)
+            val queueSheetMuted = if (isLight) MaterialTheme.colorScheme.onSurfaceVariant else Color.White.copy(alpha = 0.48f)
+            val queueAccentTarget = rememberFrostSoulDynamicAccent()
+            val queueAccent by animateColorAsState(
+                targetValue = queueAccentTarget,
+                animationSpec = tween(durationMillis = 400),
+                label = "queueAccent",
+            )
+            val queueSheetBorder = Brush.horizontalGradient(
+                colors = listOf(
+                    queueAccent.copy(alpha = 0.36f),
+                    if (isLight) Color.White.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.16f),
+                    queueAccent.copy(alpha = 0.32f),
+                ),
+            )
 
             Column(
-                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.65f)
-                    .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.66f)
+                    .shadow(
+                        elevation = 28.dp,
+                        shape = queueShape,
+                        clip = false,
+                        spotColor = Color.Black.copy(alpha = 0.65f),
+                        ambientColor = Color.Black.copy(alpha = 0.45f),
+                    )
+                    .clip(queueShape)
                     .background(queueSheetBackground)
-                    .border(width = 1.dp, color = queueSheetBorder, shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                    .border(width = 1.dp, brush = queueSheetBorder, shape = queueShape)
                     .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom))
                     .padding(horizontal = 16.dp),
             ) {
-                // Highlight colour follows the current artwork instead of a fixed teal.
-                val queueAccent by animateColorAsState(
-                    targetValue = legibleArtworkAccent(uiState.palette.artworkPrimary, FrostSoulQueueFallbackAccent),
-                    animationSpec = tween(durationMillis = 400),
-                    label = "queueAccent",
-                )
                 var queueDismissDrag by remember { mutableFloatStateOf(0f) }
                 val dismissThreshold = with(LocalDensity.current) { 64.dp.toPx() }
                 Column(
@@ -523,7 +573,13 @@ internal fun FrostSoulPlayer(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Spacer(Modifier.height(6.dp))
-                                Box(Modifier.width(62.dp).height(2.dp).background(if (queueTab == index) queueAccent else Color.Transparent))
+                                Box(
+                                    Modifier
+                                        .width(62.dp)
+                                        .height(2.5.dp)
+                                        .clip(CircleShape)
+                                        .background(if (queueTab == index) queueAccent else Color.Transparent),
+                                )
                             }
                         }
                     }
@@ -2186,41 +2242,192 @@ private fun FrostSoulPlayerOptionsSheet(
     }
 }
 
+private data class FrostSoulRecommendedTrack(
+    val metadata: MediaMetadata,
+    val badge: String? = null,
+)
+
+private data class FrostSoulRecommendationsFeed(
+    val isLoading: Boolean = true,
+    val mediaInfo: MediaInfo? = null,
+    val releaseDateText: String? = null,
+    val albumTracks: List<FrostSoulRecommendedTrack> = emptyList(),
+    val artistPopularTracks: List<FrostSoulRecommendedTrack> = emptyList(),
+    val similarTracks: List<FrostSoulRecommendedTrack> = emptyList(),
+)
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun FrostSoulRecommendationsPage(
     uiState: FrostSoulPlayerUiState,
     actions: FrostSoulPlayerActions,
+    onOpenArtist: (String) -> Unit = {},
 ) {
-    val recommendationQueue = uiState.queue.filterNot { it.isCurrent }.take(12)
-    val albumSongs =
-        uiState.queue
-            .filter { item -> uiState.track.albumId != null && item.albumId == uiState.track.albumId }
-            .distinctBy { it.id }
-            .take(5)
-            .ifEmpty { recommendationQueue.take(5) }
-    val recommendationKey = remember(recommendationQueue) {
-        recommendationQueue.joinToString(separator = "|") { it.id }
+    val database = LocalDatabase.current
+    val currentTrack = uiState.track
+    val primaryArtist = currentTrack.artists.firstOrNull { !it.id.isNullOrBlank() || it.name.isNotBlank() }
+
+    val recommendationFeed by produceState(
+        initialValue = FrostSoulRecommendationsFeed(isLoading = true),
+        key1 = currentTrack.id,
+        key2 = currentTrack.albumId,
+    ) {
+        value = withContext(Dispatchers.IO) {
+            coroutineScope {
+                val mediaInfoDeferred = async { YouTube.getMediaInfo(currentTrack.id).getOrNull() }
+                val localSongDeferred = async { runCatching { database.getSongById(currentTrack.id) }.getOrNull() }
+                val albumDeferred = async {
+                    currentTrack.albumId?.takeIf { it.isNotBlank() }?.let { albumId ->
+                        val remoteAlbum = YouTube.album(albumId).getOrNull()
+                        val remoteSongs = remoteAlbum?.songs?.map { songItem ->
+                            val mapped = songItem.toMediaMetadata()
+                            if (mapped.album == null) {
+                                mapped.copy(album = MediaMetadata.Album(id = albumId, title = remoteAlbum.album.title))
+                            } else {
+                                mapped
+                            }
+                        }.orEmpty()
+                        val localSongs = if (remoteSongs.isEmpty()) {
+                            runCatching {
+                                database.albumSongs(albumId).firstOrNull()?.map { it.toMediaMetadata() }.orEmpty()
+                            }.getOrDefault(emptyList())
+                        } else {
+                            emptyList()
+                        }
+                        remoteAlbum?.album?.year to (remoteSongs.ifEmpty { localSongs })
+                    }
+                }
+                val nextDeferred = async {
+                    val nextResult = YouTube.next(WatchEndpoint(videoId = currentTrack.id)).getOrNull()
+                    val relatedSongs = nextResult?.relatedEndpoint?.let { endpoint ->
+                        YouTube.related(endpoint).getOrNull()?.songs.orEmpty()
+                    }.orEmpty()
+                    (nextResult?.items.orEmpty() + relatedSongs)
+                        .distinctBy { it.id }
+                        .map { it.toMediaMetadata() }
+                }
+
+                val mediaInfo = mediaInfoDeferred.await()
+                val localSong = localSongDeferred.await()
+                val resolvedArtistId = primaryArtist?.id?.takeIf { it.isNotBlank() }
+                    ?: mediaInfo?.authorId?.takeIf { it.isNotBlank() }
+
+                val artistPage = resolvedArtistId?.let { artistId ->
+                    YouTube.artist(artistId).getOrNull()
+                }
+                val remoteArtistSongs = artistPage?.sections.orEmpty()
+                    .sortedByDescending { section ->
+                        val lower = section.title.lowercase()
+                        when {
+                            "song" in lower || "popular" in lower || "top" in lower -> 2
+                            "single" in lower || "release" in lower -> 1
+                            else -> 0
+                        }
+                    }
+                    .flatMap { section -> section.items.filterIsInstance<SongItem>() }
+                    .map { it.toMediaMetadata() }
+                val localArtistSongs = if (remoteArtistSongs.isEmpty() && resolvedArtistId != null) {
+                    runCatching {
+                        database.artistSongsByPlayTimeAsc(resolvedArtistId).firstOrNull()?.map { it.toMediaMetadata() }.orEmpty()
+                    }.getOrDefault(emptyList())
+                } else {
+                    emptyList()
+                }
+                val artistPool = (remoteArtistSongs.ifEmpty { localArtistSongs })
+                    .filter { it.id != currentTrack.id }
+                    .distinctBy { it.id }
+
+                val albumPair = albumDeferred.await()
+                val albumYear = albumPair?.first
+                val albumPool = albumPair?.second.orEmpty()
+                    .distinctBy { it.id }
+
+                val currentArtistNames = currentTrack.artists
+                    .map { it.name.trim().lowercase() }
+                    .filter { it.isNotBlank() }
+                    .toSet()
+                val currentArtistIds = currentTrack.artists
+                    .mapNotNull { it.id?.trim()?.takeIf(String::isNotBlank) }
+                    .toSet()
+
+                val isSameArtist: (MediaMetadata) -> Boolean = { meta ->
+                    meta.artists.any { a ->
+                        (a.id != null && a.id in currentArtistIds) ||
+                            a.name.trim().lowercase() in currentArtistNames
+                    }
+                }
+                val isSameAlbum: (MediaMetadata) -> Boolean = { meta ->
+                    currentTrack.albumId != null && meta.album?.id == currentTrack.albumId
+                }
+
+                val relatedPool = nextDeferred.await()
+                    .filter { it.id != currentTrack.id }
+                    .distinctBy { it.id }
+
+                // Recommendation pool strictly follows the current song ONLY, prioritizing:
+                // 1) Current artist's popular / other tracks and current album tracks
+                // 2) Songs directly related/similar to the current song.
+                val similarOrdered = buildList {
+                    val seen = HashSet<String>()
+                    seen += currentTrack.id
+                    fun appendAll(items: List<MediaMetadata>, badge: String?) {
+                        items.forEach { meta ->
+                            if (seen.add(meta.id)) {
+                                add(FrostSoulRecommendedTrack(metadata = meta, badge = badge))
+                            }
+                        }
+                    }
+                    appendAll(relatedPool.filter(isSameArtist), "SAME ARTIST")
+                    appendAll(albumPool.filter { it.id != currentTrack.id }, "FROM ALBUM")
+                    appendAll(artistPool, "POPULAR")
+                    appendAll(relatedPool.filter(isSameAlbum), "FROM ALBUM")
+                    appendAll(relatedPool.filterNot { isSameArtist(it) || isSameAlbum(it) }, null)
+                }.take(12)
+
+                val releaseText = mediaInfo?.uploadDate?.takeIf { it.isNotBlank() }
+                    ?: albumYear?.toString()
+                    ?: localSong?.song?.year?.toString()
+                    ?: localSong?.album?.year?.toString()
+
+                FrostSoulRecommendationsFeed(
+                    isLoading = false,
+                    mediaInfo = mediaInfo,
+                    releaseDateText = releaseText,
+                    albumTracks = albumPool.take(8).map { FrostSoulRecommendedTrack(it, "ALBUM") },
+                    artistPopularTracks = artistPool.take(6).map { FrostSoulRecommendedTrack(it, "POPULAR") },
+                    similarTracks = similarOrdered,
+                )
+            }
+        }
     }
-    val viewCounts by produceState<Map<String, Int?>>(emptyMap(), recommendationKey) {
+
+    val similarIdsKey = remember(recommendationFeed.similarTracks) {
+        recommendationFeed.similarTracks.joinToString("|") { it.metadata.id }
+    }
+    val viewCounts by produceState<Map<String, Int?>>(emptyMap(), similarIdsKey) {
+        if (recommendationFeed.similarTracks.isEmpty()) {
+            value = emptyMap()
+            return@produceState
+        }
         val requestLimiter = Semaphore(permits = 3)
         value = coroutineScope {
-            recommendationQueue
+            recommendationFeed.similarTracks
                 .map { item ->
                     async(Dispatchers.IO) {
                         requestLimiter.withPermit {
-                            item.id to YouTube.getMediaInfo(item.id).getOrNull()?.viewCount
+                            item.metadata.id to YouTube.getMediaInfo(item.metadata.id).getOrNull()?.viewCount
                         }
                     }
                 }.awaitAll()
                 .toMap()
         }
     }
-    // This page renders directly over FrostSoulDynamicBackground's low-contrast artwork.
-    // which stays dark in both app themes — so text/chip colors stay white-based regardless of
-    // the app's light/dark theme setting (fixes FS-BUG-LIGHTMODE: text was flipping to
-    // near-black here and disappearing against the still-dark backdrop in light theme).
+
+    // This page renders directly over FrostSoulDynamicBackground's low-contrast artwork
+    // which stays dark in both app themes — so text/chip colors stay white-based.
     val primaryText = FrostSoulOnSurface
     val mutedText = FrostSoulOnSurfaceMuted
+    val dynamicAccent = rememberFrostSoulDynamicAccent()
     val chipText = Color.White
     val chipSurface = Color.White.copy(alpha = 0.08f)
     val chipOutline = Color.White.copy(alpha = 0.18f)
@@ -2230,9 +2437,9 @@ private fun FrostSoulRecommendationsPage(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(top = 10.dp, bottom = 6.dp),
+            .padding(top = 10.dp, bottom = 18.dp),
     ) {
-        // Header block keeps a single shared gutter so nothing hangs off-screen.
+        // Header & Rich Current Song Details Card
         Column(
             verticalArrangement = Arrangement.spacedBy(2.dp),
             modifier = Modifier
@@ -2240,163 +2447,188 @@ private fun FrostSoulRecommendationsPage(
                 .padding(horizontal = PlayerLayoutTokens.MasterHorizontalPadding),
         ) {
             Text(
-                text = "RECOMMENDATIONS",
-                color = primaryText.copy(alpha = 0.72f),
+                text = "RECOMMENDATIONS • SIMILAR TO CURRENT SONG",
+                color = dynamicAccent,
                 fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.6.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.4.sp,
                 maxLines = 1,
             )
             Text(
-                text = uiState.track.title,
+                text = currentTrack.title,
                 color = primaryText,
                 fontSize = 20.sp,
                 lineHeight = 26.sp,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 6.dp),
             )
             Text(
-                text = uiState.track.artist,
+                text = currentTrack.artist,
                 color = mutedText,
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clickable(enabled = !primaryArtist?.id.isNullOrBlank()) {
+                    primaryArtist?.id?.let(onOpenArtist)
+                },
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(top = 12.dp),
-            ) {
-                AsyncImage(
-                    model = uiState.track.artworkUrl,
-                    contentDescription = "Album artwork for ${uiState.track.album}",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(28.dp).clip(androidx.compose.foundation.shape.CircleShape),
-                )
-                Column(modifier = Modifier.padding(start = 10.dp).weight(1f)) {
-                    Text(
-                        text = uiState.track.album.ifBlank { "Unknown album" },
-                        color = primaryText,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = "Album",
-                        color = mutedText,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                    )
-                }
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(top = 10.dp),
-            ) {
-                AsyncImage(
-                    model = uiState.track.artworkUrl,
-                    contentDescription = "Artwork for ${uiState.track.title}",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)),
-                )
-                Text(
-                    text = uiState.track.title,
-                    color = primaryText,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 10.dp).weight(1f),
-                )
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(top = 10.dp),
-            ) {
-                FrostSoulRecommendationChip(
-                    label = uiState.audioTechnicalInfo ?: uiState.audioQualityBadge ?: "AUDIO INFO",
-                    textColor = chipText,
-                    surfaceColor = chipSurface,
-                    outlineColor = chipOutline,
-                )
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+
+            // Frosted Glass Song Details & Audio Quality Card (bitrate kbps, release date, artist, codec, sample rate)
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 10.dp)
-                    .clickable(enabled = uiState.track.albumId != null, onClick = actions.onOpenAlbum),
+                    .padding(top = 12.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .border(
+                        width = 0.9.dp,
+                        color = dynamicAccent.copy(alpha = 0.30f),
+                        shape = RoundedCornerShape(18.dp),
+                    )
+                    .padding(14.dp),
             ) {
-                Text(
-                    text = uiState.track.album.ifBlank { "Unknown album" },
-                    color = primaryText,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    painter = painterResource(R.drawable.arrow_forward),
-                    contentDescription = "Open album",
-                    tint = mutedText,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(
-                start = PlayerLayoutTokens.MasterHorizontalPadding,
-                end = PlayerLayoutTokens.MasterHorizontalPadding,
-                top = 12.dp,
-                bottom = 2.dp,
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            item {
-                FrostSoulRecommendationChip(
-                    label = "UP NEXT",
-                    textColor = chipText,
-                    surfaceColor = chipSurface,
-                    outlineColor = chipOutline,
-                    emphasized = true,
-                )
-            }
-            item {
-                FrostSoulRecommendationChip(
-                    label = "${recommendationQueue.size} TRACKS",
-                    textColor = chipText,
-                    surfaceColor = chipSurface,
-                    outlineColor = chipOutline,
-                )
-            }
-            uiState.audioQualityBadge?.takeIf { it.isNotBlank() }?.let { quality ->
-                item {
-                    FrostSoulRecommendationChip(
-                        label = quality,
-                        textColor = chipText,
-                        surfaceColor = chipSurface,
-                        outlineColor = chipOutline,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    AsyncImage(
+                        model = currentTrack.artworkUrl,
+                        contentDescription = "Artwork for ${currentTrack.title}",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(12.dp)),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = currentTrack.album.ifBlank { "Single" },
+                            color = primaryText,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = buildString {
+                                append(currentTrack.artist)
+                                recommendationFeed.releaseDateText?.let { append(" • $it") }
+                            },
+                            color = mutedText,
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (currentTrack.albumId != null) {
+                        Icon(
+                            painter = painterResource(R.drawable.arrow_forward),
+                            contentDescription = "Open album",
+                            tint = dynamicAccent,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clickable(onClick = actions.onOpenAlbum),
+                        )
+                    }
+                }
+
+                // Bitrate (kbps) / Codec / Sample rate / Size chips
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                ) {
+                    uiState.audioBitrateLabel?.let { bitrate ->
+                        FrostSoulRecommendationChip(
+                            label = bitrate,
+                            textColor = dynamicAccent,
+                            surfaceColor = dynamicAccent.copy(alpha = 0.16f),
+                            outlineColor = dynamicAccent.copy(alpha = 0.42f),
+                            emphasized = true,
+                        )
+                    }
+                    (uiState.audioCodecLabel ?: uiState.audioQualityBadge)?.let { codec ->
+                        FrostSoulRecommendationChip(
+                            label = codec,
+                            textColor = chipText,
+                            surfaceColor = chipSurface,
+                            outlineColor = chipOutline,
+                        )
+                    }
+                    uiState.audioSampleRateLabel?.let { sampleRate ->
+                        FrostSoulRecommendationChip(
+                            label = sampleRate,
+                            textColor = chipText,
+                            surfaceColor = chipSurface,
+                            outlineColor = chipOutline,
+                        )
+                    }
+                    uiState.audioFileSizeLabel?.let { fileSize ->
+                        FrostSoulRecommendationChip(
+                            label = fileSize,
+                            textColor = chipText,
+                            surfaceColor = chipSurface,
+                            outlineColor = chipOutline,
+                        )
+                    }
+                    if (uiState.audioBitrateLabel == null && uiState.audioCodecLabel == null) {
+                        FrostSoulRecommendationChip(
+                            label = uiState.audioTechnicalInfo ?: "AUDIO STREAM",
+                            textColor = chipText,
+                            surfaceColor = chipSurface,
+                            outlineColor = chipOutline,
+                        )
+                    }
+                }
+
+                // Detailed metadata grid (Artist, Release Date, Bitrate, Duration & Plays)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    FrostSoulSongDetailCell(
+                        label = "ARTIST",
+                        value = currentTrack.artist,
+                        modifier = Modifier.weight(1f),
+                    )
+                    FrostSoulSongDetailCell(
+                        label = "RELEASE DATE",
+                        value = recommendationFeed.releaseDateText ?: "Unknown",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    FrostSoulSongDetailCell(
+                        label = "BITRATE / QUALITY",
+                        value = listOfNotNull(
+                            uiState.audioBitrateLabel,
+                            uiState.audioCodecLabel ?: uiState.audioQualityBadge,
+                            uiState.audioSampleRateLabel,
+                        ).joinToString(" • ").ifBlank { uiState.audioTechnicalInfo ?: "Standard stream" },
+                        modifier = Modifier.weight(1f),
+                    )
+                    FrostSoulSongDetailCell(
+                        label = "DURATION • PLAYS",
+                        value = buildString {
+                            append(makeTimeString(uiState.safeDurationMs))
+                            recommendationFeed.mediaInfo?.viewCount?.takeIf { it >= 0 }?.let { views ->
+                                append(" • ${formatRecommendationViewCount(views)}")
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
-            uiState.queueTitle?.takeIf { it.isNotBlank() }?.let { title ->
-                item {
-                    FrostSoulRecommendationChip(
-                        label = title,
-                        textColor = chipText,
-                        surfaceColor = chipSurface,
-                        outlineColor = chipOutline,
-                    )
-                }
-            }
         }
-        if (albumSongs.isNotEmpty()) {
+
+        // Section 1: Tracks from the current song's album
+        if (recommendationFeed.albumTracks.isNotEmpty()) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 modifier = Modifier
@@ -2404,70 +2636,134 @@ private fun FrostSoulRecommendationsPage(
                     .padding(
                         start = PlayerLayoutTokens.MasterHorizontalPadding,
                         end = PlayerLayoutTokens.MasterHorizontalPadding,
-                        top = 12.dp,
+                        top = 16.dp,
                     ),
             ) {
                 Text(
                     text = "Songs from this album",
                     color = primaryText,
-                    fontSize = 17.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
-                albumSongs.forEach { item ->
+                recommendationFeed.albumTracks.forEach { item ->
                     FrostSoulAlbumSongRow(
-                        item = item,
+                        title = item.metadata.title,
+                        artist = item.metadata.artists.joinToString(" • ") { it.name }.ifBlank { currentTrack.artist },
+                        artworkUrl = item.metadata.thumbnailUrl,
+                        isCurrent = item.metadata.id == currentTrack.id,
                         textColor = primaryText,
                         mutedTextColor = mutedText,
-                        onClick = { actions.onSelectQueueItem(item.index) },
+                        accent = dynamicAccent,
+                        onClick = { actions.onPlayRecommendedSong(item.metadata) },
                     )
                 }
             }
         }
-        if (recommendationQueue.isEmpty()) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 20.dp),
-            ) {
-                Text(
-                    text = "No more songs in this queue.",
-                    color = mutedText,
-                    fontSize = 14.sp,
-                )
-            }
-        } else {
+
+        // Section 2: Current artist's popular & other tracks
+        if (recommendationFeed.artistPopularTracks.isNotEmpty()) {
+            val artistTitle = primaryArtist?.name?.takeIf { it.isNotBlank() } ?: "this artist"
             Column(
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
                         start = PlayerLayoutTokens.MasterHorizontalPadding,
                         end = PlayerLayoutTokens.MasterHorizontalPadding,
-                        top = 14.dp,
-                        bottom = 16.dp,
+                        top = 16.dp,
                     ),
             ) {
-                recommendationQueue.chunked(3).forEach { rowItems ->
+                Text(
+                    text = "Popular by $artistTitle",
+                    color = primaryText,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                recommendationFeed.artistPopularTracks.forEach { item ->
+                    FrostSoulAlbumSongRow(
+                        title = item.metadata.title,
+                        artist = item.metadata.album?.title?.takeIf { it.isNotBlank() }
+                            ?: item.metadata.artists.joinToString(" • ") { it.name },
+                        artworkUrl = item.metadata.thumbnailUrl,
+                        isCurrent = item.metadata.id == currentTrack.id,
+                        textColor = primaryText,
+                        mutedTextColor = mutedText,
+                        accent = dynamicAccent,
+                        onClick = { actions.onPlayRecommendedSong(item.metadata) },
+                    )
+                }
+            }
+        }
+
+        // Section 3: Similar to current song (with current artist/album preference)
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = PlayerLayoutTokens.MasterHorizontalPadding,
+                    end = PlayerLayoutTokens.MasterHorizontalPadding,
+                    top = 18.dp,
+                ),
+        ) {
+            Text(
+                text = "Similar to \"${currentTrack.title}\"",
+                color = primaryText,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+
+            if (recommendationFeed.isLoading && recommendationFeed.similarTracks.isEmpty()) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                ) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        color = dynamicAccent,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+            } else if (recommendationFeed.similarTracks.isEmpty()) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
+                ) {
+                    Text(
+                        text = "No similar songs found for this track.",
+                        color = mutedText,
+                        fontSize = 14.sp,
+                    )
+                }
+            } else {
+                recommendationFeed.similarTracks.chunked(3).forEach { rowItems ->
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        rowItems.forEach { item ->
-                            // Tile = artwork card + text below it, matching the QQ recommendation grid.
+                        rowItems.forEach { rec ->
+                            val item = rec.metadata
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .clickable { actions.onSelectQueueItem(item.index) },
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .combinedClickable(
+                                        onClick = { actions.onPlayRecommendedSong(item) },
+                                        onLongClick = { actions.onQueueRecommendedSong(item) },
+                                    ),
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .aspectRatio(1f)
-                                        .clip(RoundedCornerShape(9.dp))
-                                        .background(cardSurface),
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(cardSurface)
+                                        .border(0.7.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(10.dp)),
                                 ) {
                                     AsyncImage(
-                                        model = item.artworkUrl,
+                                        model = item.thumbnailUrl,
                                         contentDescription = "Artwork for ${item.title}",
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize(),
@@ -2483,7 +2779,7 @@ private fun FrostSoulRecommendationsPage(
                                                 .padding(horizontal = 5.dp, vertical = 2.dp),
                                         ) {
                                             Icon(
-                                                painter = painterResource(if (item.isCurrent) R.drawable.pause else R.drawable.play),
+                                                painter = painterResource(R.drawable.play),
                                                 contentDescription = null,
                                                 tint = Color.White,
                                                 modifier = Modifier.size(10.dp),
@@ -2498,11 +2794,25 @@ private fun FrostSoulRecommendationsPage(
                                             )
                                         }
                                     }
+                                    rec.badge?.let { tag ->
+                                        Text(
+                                            text = tag,
+                                            color = Color.White,
+                                            fontSize = 8.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier
+                                                .align(Alignment.TopStart)
+                                                .padding(5.dp)
+                                                .clip(RoundedCornerShape(5.dp))
+                                                .background(dynamicAccent.copy(alpha = 0.86f))
+                                                .padding(horizontal = 5.dp, vertical = 2.dp),
+                                        )
+                                    }
                                 }
                                 Text(
                                     text = item.title,
                                     color = primaryText,
-                                    fontSize = 11.sp,
+                                    fontSize = 11.5.sp,
                                     lineHeight = 14.sp,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 2,
@@ -2510,7 +2820,7 @@ private fun FrostSoulRecommendationsPage(
                                     modifier = Modifier.padding(top = 6.dp),
                                 )
                                 Text(
-                                    text = item.artist,
+                                    text = item.artists.joinToString(" • ") { it.name },
                                     color = mutedText,
                                     fontSize = 10.sp,
                                     lineHeight = 13.sp,
@@ -2531,35 +2841,67 @@ private fun FrostSoulRecommendationsPage(
 }
 
 @Composable
+private fun FrostSoulSongDetailCell(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = label,
+            color = FrostSoulOnSurfaceMuted.copy(alpha = 0.80f),
+            fontSize = 9.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.8.sp,
+            maxLines = 1,
+        )
+        Text(
+            text = value,
+            color = FrostSoulOnSurface,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
 private fun FrostSoulAlbumSongRow(
-    item: FrostSoulQueueItem,
+    title: String,
+    artist: String,
+    artworkUrl: String?,
+    isCurrent: Boolean,
     textColor: Color,
     mutedTextColor: Color,
+    accent: Color,
     onClick: () -> Unit,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 6.dp),
+            .padding(vertical = 6.dp, horizontal = 4.dp),
     ) {
         AsyncImage(
-            model = item.artworkUrl,
-            contentDescription = "Artwork for ${item.title}",
+            model = artworkUrl,
+            contentDescription = "Artwork for $title",
             contentScale = ContentScale.Crop,
             modifier = Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)),
         )
         Column(modifier = Modifier.padding(start = 10.dp).weight(1f)) {
             Text(
-                text = item.title,
-                color = textColor,
+                text = title,
+                color = if (isCurrent) accent else textColor,
                 fontSize = 14.sp,
+                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = item.artist,
+                text = artist,
                 color = mutedTextColor,
                 fontSize = 11.sp,
                 maxLines = 1,
@@ -2568,9 +2910,9 @@ private fun FrostSoulAlbumSongRow(
             )
         }
         Icon(
-            painter = painterResource(if (item.isCurrent) R.drawable.pause else R.drawable.play),
-            contentDescription = if (item.isCurrent) "Playing" else "Play ${item.title}",
-            tint = textColor.copy(alpha = 0.74f),
+            painter = painterResource(if (isCurrent) R.drawable.pause else R.drawable.play),
+            contentDescription = if (isCurrent) "Playing" else "Play $title",
+            tint = if (isCurrent) accent else textColor.copy(alpha = 0.74f),
             modifier = Modifier.size(18.dp),
         )
     }

@@ -145,19 +145,23 @@ class IntelligenceAutoplayCoordinator {
             _lastPlan = AutoplayPlan(emptyList(), emptyList())
             return items
         }
-        val radioCandidates = items.map { item ->
+        val radioCandidates = items.mapIndexed { index, item ->
             val title = item.mediaMetadata.title?.toString().orEmpty().ifBlank { item.mediaId }
             val artist = item.mediaMetadata.artist?.toString().orEmpty()
+            val normalizedArtist = artist.trim().lowercase().takeIf { it.isNotBlank() }
             RecommendationCandidate(
                 track = MediaMetadata(
                     id = item.mediaId,
                     title = title,
-                    artists = listOf(MediaMetadata.Artist(id = artist.ifBlank { "unknown" }, name = artist)),
+                    artists = listOf(MediaMetadata.Artist(id = normalizedArtist ?: "unknown", name = artist)),
                     duration = (item.mediaMetadata.durationMs ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
                 ),
                 feature = SongFeatureVector(
                     songId = item.mediaId,
-                    artistId = artist.ifBlank { null },
+                    artistId = normalizedArtist,
+                    genreDistribution = normalizedArtist?.let { mapOf(it to 1.0f) }.orEmpty(),
+                    // Preserve high session-mode relevance for early tracks transitions from current song.
+                    moodDistribution = mapOf("session" to (1.0f - (index * 0.03f)).coerceIn(0.35f, 1.0f)),
                 ),
                 source = CandidateSource.Transition,
             )
@@ -166,9 +170,27 @@ class IntelligenceAutoplayCoordinator {
             sources = listOf(radioCandidates, additionalCandidates),
             context = context,
             limit = items.size + additionalCandidates.size,
-            maxPerArtist = Int.MAX_VALUE,
+            maxPerArtist = 3,
         )
-        val plan = optimizer.plan(filtered, context, count = filtered.size, seed = seed).copy(
+        val sessionPool = filtered.filter { it.source == CandidateSource.Transition || it.source == CandidateSource.LastFm }
+        val longTermPool = filtered.filter { it.source == CandidateSource.Library || it.source == CandidateSource.Recent || it.source == CandidateSource.ForgottenFavorite }
+        val balancedPool =
+            if (sessionPool.isNotEmpty() && longTermPool.isNotEmpty()) {
+                // Blend current-song session tracks and long-term taste tracks in a balanced mix.
+                val mixed = ArrayList<RecommendationCandidate>(filtered.size)
+                var s = 0
+                var l = 0
+                while (s < sessionPool.size || l < longTermPool.size) {
+                    repeat(2) {
+                        if (s < sessionPool.size) mixed += sessionPool[s++]
+                    }
+                    if (l < longTermPool.size) mixed += longTermPool[l++]
+                }
+                mixed
+            } else {
+                filtered
+            }
+        val plan = optimizer.plan(balancedPool, context, count = balancedPool.size, seed = seed).copy(
             candidateSourceCounts = (radioCandidates + additionalCandidates)
                 .groupingBy { it.source.name }
                 .eachCount(),

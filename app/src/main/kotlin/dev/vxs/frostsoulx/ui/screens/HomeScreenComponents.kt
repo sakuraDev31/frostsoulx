@@ -1089,9 +1089,11 @@ fun AccountPlaylistsSection(
 
     LazyRow(
         contentPadding =
-            WindowInsets.systemBars
-                .only(WindowInsetsSides.Horizontal)
-                .asPaddingValues(),
+            PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+            ),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier,
     ) {
         items(
@@ -1131,9 +1133,11 @@ fun SimilarRecommendationsSection(
 ) {
     LazyRow(
         contentPadding =
-            WindowInsets.systemBars
-                .only(WindowInsetsSides.Horizontal)
-                .asPaddingValues(),
+            PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+            ),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier,
     ) {
         items(
@@ -1173,9 +1177,11 @@ fun HomePageSectionContent(
 ) {
     LazyRow(
         contentPadding =
-            WindowInsets.systemBars
-                .only(WindowInsetsSides.Horizontal)
-                .asPaddingValues(),
+            PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+            ),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier,
     ) {
         items(
