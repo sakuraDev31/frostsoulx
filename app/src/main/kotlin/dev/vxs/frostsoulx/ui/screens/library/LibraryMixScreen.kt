@@ -1313,7 +1313,7 @@ fun ShortcutCard(
     Box(
         modifier = modifier.graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(22.dp))
-            .frostSoulTexturedGlass(RoundedCornerShape(22.dp), tint = containerColor)
+            .frostSoulTexturedGlass(shape = RoundedCornerShape(22.dp), tint = containerColor)
             .clickable(interactionSource = interactionSource, onClick = onClick)
             .heightIn(min = 108.dp).padding(14.dp),
     ) {

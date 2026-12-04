@@ -702,7 +702,7 @@ fun SettingsSegmentedItem(
             modifier
                 .fillMaxWidth()
                 .clip(shape)
-                .frostSoulTexturedGlass(shape, tint = iconContentColor)
+                .frostSoulTexturedGlass(shape = shape, tint = iconContentColor)
                 .focusable()
                 .clickable(
                     interactionSource = interactionSource,

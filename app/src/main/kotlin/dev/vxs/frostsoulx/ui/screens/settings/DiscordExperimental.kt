@@ -25,6 +25,7 @@ import dev.vxs.frostsoulx.ui.component.EditTextPreference
 import dev.vxs.frostsoulx.ui.component.ListPreference
 import dev.vxs.frostsoulx.ui.component.PreferenceGroup
 import dev.vxs.frostsoulx.ui.component.SwitchPreference
+import dev.vxs.frostsoulx.ui.utils.backToMain
 import dev.vxs.frostsoulx.utils.TranslatorLanguages
 import dev.vxs.frostsoulx.utils.rememberPreference
 

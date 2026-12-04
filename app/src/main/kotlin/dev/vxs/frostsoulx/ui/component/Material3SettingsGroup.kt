@@ -70,7 +70,7 @@ fun Material3SettingsGroup(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(24.dp))
-                    .frostSoulTexturedGlass(RoundedCornerShape(24.dp), tint = dynamicAccent),
+                    .frostSoulTexturedGlass(shape = RoundedCornerShape(24.dp), tint = dynamicAccent),
             shape = RoundedCornerShape(24.dp),
             colors =
                 CardDefaults.cardColors(

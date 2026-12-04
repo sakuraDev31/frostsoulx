@@ -269,7 +269,7 @@ fun PreferenceEntry(
                     horizontal = if (inGroup) 0.dp else 16.dp,
                     vertical = if (inGroup) 0.dp else 3.dp,
                 ).clip(resolvedShape)
-                .frostSoulTexturedGlass(resolvedShape, tint = dynamicAccent),
+                .frostSoulTexturedGlass(shape = resolvedShape, tint = dynamicAccent),
     ) {
         rowContent()
     }

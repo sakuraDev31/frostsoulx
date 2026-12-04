@@ -422,7 +422,7 @@ fun Modifier.frostSoulGlass(
  */
 @Composable
 fun Modifier.frostSoulTexturedGlass(
-    grain: Float,
+    grain: Float = 0.35f,
     shape: Shape = FrostSoulTheme.shapes.large,
     tint: Color = FrostSoulTheme.colors.accent,
 ): Modifier {
