@@ -70,18 +70,23 @@ import androidx.core.graphics.toColorInt
 import androidx.navigation.NavController
 import kotlinx.coroutines.launch
 import dev.vxs.frostsoulx.LocalDatabase
+import dev.vxs.frostsoulx.LocalPlayerConnection
 import dev.vxs.frostsoulx.R
 import dev.vxs.frostsoulx.constants.AppBarHeight
 import dev.vxs.frostsoulx.constants.ChipSortTypeKey
+import dev.vxs.frostsoulx.constants.HomeLibraryGlassBackgroundKey
 import dev.vxs.frostsoulx.constants.LibraryFilter
 import dev.vxs.frostsoulx.constants.ShowSpotifyPlaylistsKey
 import dev.vxs.frostsoulx.constants.ShowTagsInLibraryKey
 import dev.vxs.frostsoulx.db.entities.TagEntity
 import dev.vxs.frostsoulx.ui.component.TagsManagementDialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulCalmTheme
 import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTabItem
 import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTheme
 import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulUnderlineTabBar
+import dev.vxs.frostsoulx.ui.frostsoul.frostSoulMaterialGlassBackground
+import dev.vxs.frostsoulx.ui.frostsoul.rememberDynamicGlassTint
 import dev.vxs.frostsoulx.utils.rememberEnumPreference
 import dev.vxs.frostsoulx.utils.rememberPreference
 
@@ -90,6 +95,10 @@ internal val LibraryPullToRefreshIndicatorOffset = 0.dp
 
 @Composable
 fun LibraryScreen(navController: NavController) {
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
+    val (glassBackgroundEnabled) = rememberPreference(HomeLibraryGlassBackgroundKey, defaultValue = true)
+    val dynamicGlassTint = rememberDynamicGlassTint(mediaMetadata)
     val defaultFilter by rememberEnumPreference(ChipSortTypeKey, LibraryFilter.LIBRARY)
     val database = LocalDatabase.current
     val (selectedTagIds, onSelectedTagIdsChange) = rememberPlaylistTagFilterState(database)
@@ -131,11 +140,17 @@ fun LibraryScreen(navController: NavController) {
             initialPage = libraryFilters.indexOf(defaultFilter).takeIf { it >= 0 } ?: 0,
         ) { libraryFilters.size }
 
+    FrostSoulCalmTheme {
     Box(
         modifier =
             Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background),
+                .frostSoulMaterialGlassBackground(
+                    enabled = glassBackgroundEnabled,
+                    tintPrimary = dynamicGlassTint.primary,
+                    tintTertiary = dynamicGlassTint.tertiary,
+                    tintSecondary = dynamicGlassTint.secondary,
+                ),
     ) {
 
         Column(
@@ -275,6 +290,7 @@ fun LibraryScreen(navController: NavController) {
 
             }
         }
+    }
     }
 }
 
