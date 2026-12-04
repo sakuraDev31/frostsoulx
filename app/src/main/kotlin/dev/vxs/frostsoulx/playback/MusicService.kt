@@ -262,9 +262,9 @@ import dev.vxs.frostsoulx.recommendation.RecommendationBehaviorTracker
 import dev.vxs.frostsoulx.recommendation.RecommendationContext
 import dev.vxs.frostsoulx.recommendation.RecommendationQueueState
 import dev.vxs.frostsoulx.recommendation.RecommendationSignalType
+import dev.vxs.frostsoulx.recommendation.InteractionStats
 import dev.vxs.frostsoulx.recommendation.SessionState
 import dev.vxs.frostsoulx.recommendation.SongFeatureVector
-import dev.vxs.frostsoulx.recommendation.SongInteractionStats
 import dev.vxs.frostsoulx.recommendation.UserTasteProfile
 import dev.vxs.frostsoulx.recommendation.IntelligenceEvent
 import dev.vxs.frostsoulx.recommendation.IntelligenceEventType
@@ -4219,7 +4219,7 @@ class MusicService :
                                             genreDistribution = artistTokens,
                                             moodDistribution = if (song.song.liked) mapOf("favorite" to 1f) else emptyMap(),
                                             lastFmSimilarity = knowledge?.score?.let { mapOf("lastfm" to it) }.orEmpty(),
-                                            interaction = SongInteractionStats(
+                                            interaction = InteractionStats(
                                                 plays = if (song.song.totalPlayTime > 0L) 1 else 0,
                                                 likes = if (song.song.liked) 1 else 0,
                                                 skips = if ((stored?.skipScore ?: 0f) > 0.6f) 1 else 0,
