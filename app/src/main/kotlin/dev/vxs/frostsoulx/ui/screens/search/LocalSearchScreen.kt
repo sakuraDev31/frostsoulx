@@ -45,8 +45,6 @@ import dev.vxs.frostsoulx.playback.queues.ListQueue
 import dev.vxs.frostsoulx.ui.component.*
 import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTabItem
 import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulUnderlineTabBar
-import dev.vxs.frostsoulx.ui.frostsoul.frostSoulMaterialGlassBackground
-import dev.vxs.frostsoulx.ui.frostsoul.rememberDynamicGlassTint
 import dev.vxs.frostsoulx.ui.menu.SongMenu
 import dev.vxs.frostsoulx.viewmodels.LocalFilter
 import dev.vxs.frostsoulx.viewmodels.LocalSearchViewModel
@@ -86,7 +84,6 @@ fun LocalSearchScreen(
         viewModel.query.value = query
     }
 
-    val dynamicGlassTint = rememberDynamicGlassTint(mediaMetadata)
     val localFilterTabs = listOf(
         LocalFilter.ALL to FrostSoulTabItem(stringResource(R.string.filter_all), R.drawable.search),
         LocalFilter.SONG to FrostSoulTabItem(stringResource(R.string.filter_songs), R.drawable.music_note),
@@ -100,21 +97,21 @@ fun LocalSearchScreen(
         modifier =
             Modifier
                 .fillMaxSize()
-                .frostSoulMaterialGlassBackground(
-                    enabled = !pureBlack,
-                    tintPrimary = dynamicGlassTint.primary,
-                    tintTertiary = dynamicGlassTint.tertiary,
-                    tintSecondary = dynamicGlassTint.secondary,
-                ),
+                .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.background),
     ) {
-        FrostSoulUnderlineTabBar(
-            tabs = localFilterTabs.map { it.second },
-            selectedIndex = selectedFilterIndex,
-            onSelected = { index ->
-                localFilterTabs.getOrNull(index)?.first?.let { viewModel.filter.value = it }
-            },
-            showBottomDivider = true,
-        )
+        Surface(
+            color = if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            FrostSoulUnderlineTabBar(
+                tabs = localFilterTabs.map { it.second },
+                selectedIndex = selectedFilterIndex,
+                onSelected = { index ->
+                    localFilterTabs.getOrNull(index)?.first?.let { viewModel.filter.value = it }
+                },
+                showBottomDivider = true,
+            )
+        }
 
         LazyColumn(
             state = lazyListState,

@@ -17,18 +17,8 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import dev.vxs.frostsoulx.LocalPlayerConnection
 import dev.vxs.frostsoulx.R
-import dev.vxs.frostsoulx.constants.HomeLibraryGlassBackgroundKey
-import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulCalmTheme
-import dev.vxs.frostsoulx.ui.frostsoul.frostSoulGlass
-import dev.vxs.frostsoulx.ui.frostsoul.frostSoulMaterialGlassBackground
-import dev.vxs.frostsoulx.ui.frostsoul.frostSoulTexturedGlass
 import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTheme
-import dev.vxs.frostsoulx.ui.frostsoul.rememberDynamicGlassTint
-import dev.vxs.frostsoulx.ui.frostsoul.rememberFrostSoulDynamicAccent
-import dev.vxs.frostsoulx.ui.frostsoul.rememberMaterialSystemTint
 import dev.vxs.frostsoulx.ui.screens.settings.spatial.ContrastGuard
-import dev.vxs.frostsoulx.utils.rememberPreference
-import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -91,31 +81,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
-import dev.vxs.frostsoulx.ui.premium.PremiumCard
 import dev.vxs.frostsoulx.ui.premium.PremiumIconAvatar
 import dev.vxs.frostsoulx.ui.premium.PremiumTopBar
 
-/** A calm route-scoped theme and Material glass backdrop shared by Settings and every sub-settings page. */
+/** Shared Material 3 surface container and unmuted theme wrapper for Settings and all sub-settings screens. */
 @Composable
 fun FrostSoulSettingsPage(content: @Composable () -> Unit) {
-    FrostSoulCalmTheme {
-        val playerConnection = LocalPlayerConnection.current
-        val mediaMetadata by (playerConnection?.mediaMetadata ?: remember { MutableStateFlow(null) }).collectAsState()
-        val (useGlassBackground) = rememberPreference(HomeLibraryGlassBackgroundKey, defaultValue = true)
-        val dynamicGlassTint = rememberDynamicGlassTint(mediaMetadata)
-
-        Box(
-            Modifier
-                .fillMaxSize()
-                .frostSoulMaterialGlassBackground(
-                    enabled = useGlassBackground,
-                    tintPrimary = dynamicGlassTint.primary,
-                    tintTertiary = dynamicGlassTint.tertiary,
-                    tintSecondary = dynamicGlassTint.secondary,
-                ),
-        ) {
-            content()
-        }
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground,
+    ) {
+        content()
     }
 }
 
@@ -125,15 +102,16 @@ fun FrostSoulSettingsBackButton(
     onLongBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val dynamicAccent = rememberFrostSoulDynamicAccent()
-    val colors = FrostSoulTheme.colors
+    val buttonColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
     Box(
         contentAlignment = Alignment.Center,
         modifier =
             modifier
                 .size(40.dp)
                 .clip(CircleShape)
-                .frostSoulGlass(shape = CircleShape, tint = dynamicAccent)
+                .background(buttonColor, CircleShape)
+                .border(1.dp, borderColor, CircleShape)
                 .combinedClickable(
                     onClick = onBack,
                     onLongClick = onLongBack,
@@ -142,15 +120,14 @@ fun FrostSoulSettingsBackButton(
         Icon(
             painter = painterResource(R.drawable.arrow_back),
             contentDescription = stringResource(R.string.back_button_desc),
-            tint = colors.onSurface,
+            tint = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(20.dp),
         )
     }
 }
 
 /**
- * Shared sub-settings scaffold matching Home, Library, Downloads, and Settings top chrome
- * while keeping backgrounds transparent so FrostSoulSettingsPage's Material glass shines through.
+ * Shared sub-settings scaffold matching top chrome across Settings and sub-settings screens.
  */
 @Composable
 fun FrostSoulSettingsScaffold(
@@ -489,15 +466,32 @@ fun SettingsGroupCard(
                 ),
         )
 
-        PremiumCard(
-            shape = FrostSoulTheme.shapes.medium,
-            contentPadding = PaddingValues(0.dp),
+        val cardShape = RoundedCornerShape(SettingsDimensions.GroupCardCornerRadius)
+        Card(
+            shape = cardShape,
+            colors =
+                CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = SettingsDimensions.ScreenHorizontalPadding)
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f),
+                        cardShape,
+                    ),
         ) {
-            group.items.forEachIndexed { index, item ->
-                SettingsRow(
-                    item = item,
-                    showDivider = index < group.items.size - 1,
-                )
+            Column {
+                group.items.forEachIndexed { index, item ->
+                    SettingsRow(
+                        item = item,
+                        showDivider = index < group.items.size - 1,
+                    )
+                }
             }
         }
     }
@@ -644,7 +638,7 @@ fun SettingsSectionLabel(
     text: String,
     modifier: Modifier = Modifier,
 ) {
-    val dynamicAccent = rememberFrostSoulDynamicAccent()
+    val sectionAccent = MaterialTheme.colorScheme.primary
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -660,13 +654,13 @@ fun SettingsSectionLabel(
                     .width(3.dp)
                     .height(12.dp)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(dynamicAccent),
+                    .background(sectionAccent),
         )
         Text(
             text = text.uppercase(),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            color = dynamicAccent,
+            color = sectionAccent,
             letterSpacing = MaterialTheme.typography.labelSmall.letterSpacing * 1.2f,
         )
     }
@@ -679,20 +673,11 @@ fun SettingsSegmentedItem(
     count: Int,
     modifier: Modifier = Modifier,
 ) {
-    val colors = FrostSoulTheme.colors
     val scheme = MaterialTheme.colorScheme
-    val systemTint = rememberMaterialSystemTint()
-    val dynamicAccent = rememberFrostSoulDynamicAccent()
-    val rawAccent =
-        when {
-            !item.accentColor.isSpecified -> dynamicAccent
-            item.accentColor == scheme.primary -> dynamicAccent
-            item.accentColor == scheme.secondary -> systemTint.secondary
-            item.accentColor == scheme.tertiary -> systemTint.tertiary
-            else -> item.accentColor
-        }
-    val iconContentColor = remember(rawAccent, colors.background) {
-        ContrastGuard.ensureGraphicContrast(rawAccent, colors.background)
+    val cardColor = scheme.surfaceContainerLow
+    val rawAccent = if (item.accentColor.isSpecified) item.accentColor else scheme.primary
+    val iconContentColor = remember(rawAccent, cardColor) {
+        ContrastGuard.ensureGraphicContrast(rawAccent, cardColor)
     }
     val shape = remember(index, count) { segmentedSettingsItemShape(index, count) }
     val interactionSource = remember { MutableInteractionSource() }
@@ -702,7 +687,7 @@ fun SettingsSegmentedItem(
             modifier
                 .fillMaxWidth()
                 .clip(shape)
-                .frostSoulTexturedGlass(shape = shape, tint = iconContentColor)
+                .border(1.dp, scheme.outlineVariant.copy(alpha = 0.22f), shape)
                 .focusable()
                 .clickable(
                     interactionSource = interactionSource,
@@ -713,7 +698,8 @@ fun SettingsSegmentedItem(
         shape = shape,
         colors =
             CardDefaults.cardColors(
-                containerColor = Color.Transparent,
+                containerColor = cardColor,
+                contentColor = scheme.onSurface,
             ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
@@ -721,7 +707,7 @@ fun SettingsSegmentedItem(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 72.dp)
+                    .heightIn(min = 68.dp)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -731,14 +717,14 @@ fun SettingsSegmentedItem(
                         .size(40.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(iconContentColor.copy(alpha = 0.14f))
-                        .border(0.8.dp, iconContentColor.copy(alpha = 0.34f), RoundedCornerShape(12.dp)),
+                        .border(0.8.dp, iconContentColor.copy(alpha = 0.30f), RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 if (item.showUpdateIndicator) {
                     BadgedBox(
                         badge = {
                             Badge(
-                                containerColor = MaterialTheme.colorScheme.error,
+                                containerColor = scheme.error,
                                 modifier = Modifier.size(9.dp),
                             )
                         },
@@ -770,7 +756,7 @@ fun SettingsSegmentedItem(
                     text = item.title,
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
-                    color = colors.onSurface,
+                    color = scheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -779,7 +765,7 @@ fun SettingsSegmentedItem(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceMuted.copy(alpha = 0.88f),
+                        color = scheme.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -789,7 +775,7 @@ fun SettingsSegmentedItem(
             Icon(
                 painter = painterResource(R.drawable.navigate_next),
                 contentDescription = null,
-                tint = colors.onSurfaceMuted,
+                tint = scheme.onSurfaceVariant.copy(alpha = 0.72f),
                 modifier = Modifier.size(18.dp),
             )
 

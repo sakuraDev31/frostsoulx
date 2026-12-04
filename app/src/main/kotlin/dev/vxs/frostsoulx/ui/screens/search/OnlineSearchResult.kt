@@ -67,12 +67,8 @@ import dev.vxs.frostsoulx.LocalPlayerAwareWindowInsets
 import dev.vxs.frostsoulx.LocalPlayerConnection
 import dev.vxs.frostsoulx.R
 import dev.vxs.frostsoulx.constants.AppBarHeight
-import dev.vxs.frostsoulx.constants.HomeLibraryGlassBackgroundKey
 import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTabItem
 import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulUnderlineTabBar
-import dev.vxs.frostsoulx.ui.frostsoul.frostSoulMaterialGlassBackground
-import dev.vxs.frostsoulx.ui.frostsoul.rememberDynamicGlassTint
-import dev.vxs.frostsoulx.utils.rememberPreference
 import dev.vxs.frostsoulx.extensions.togglePlayPause
 import dev.vxs.frostsoulx.innertube.YouTube.SearchFilter.Companion.FILTER_ALBUM
 import dev.vxs.frostsoulx.innertube.YouTube.SearchFilter.Companion.FILTER_ARTIST
@@ -272,9 +268,6 @@ fun OnlineSearchResult(
         )
     }
 
-    val (useGlassBackground) = rememberPreference(HomeLibraryGlassBackgroundKey, defaultValue = true)
-    val dynamicGlassTint = rememberDynamicGlassTint(mediaMetadata)
-
     val searchFilterTabs = listOf(
         null to FrostSoulTabItem(stringResource(R.string.filter_all), R.drawable.search),
         FILTER_SONG to FrostSoulTabItem(stringResource(R.string.filter_songs), R.drawable.music_note),
@@ -290,27 +283,27 @@ fun OnlineSearchResult(
         modifier =
             Modifier
                 .fillMaxSize()
-                .frostSoulMaterialGlassBackground(
-                    enabled = useGlassBackground,
-                    tintPrimary = dynamicGlassTint.primary,
-                    tintTertiary = dynamicGlassTint.tertiary,
-                    tintSecondary = dynamicGlassTint.secondary,
-                ),
+                .background(MaterialTheme.colorScheme.background),
     ) {
-        FrostSoulUnderlineTabBar(
-            tabs = searchFilterTabs.map { it.second },
-            selectedIndex = selectedFilterIndex,
-            onSelected = { index ->
-                val filter = searchFilterTabs.getOrNull(index)?.first
-                if (viewModel.filter.value != filter) viewModel.filter.value = filter
-                coroutineScope.launch { lazyListState.animateScrollToItem(0) }
-            },
-            showBottomDivider = true,
-            modifier =
-                Modifier
-                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top).add(WindowInsets(top = AppBarHeight)))
-                    .fillMaxWidth(),
-        )
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            FrostSoulUnderlineTabBar(
+                tabs = searchFilterTabs.map { it.second },
+                selectedIndex = selectedFilterIndex,
+                onSelected = { index ->
+                    val filter = searchFilterTabs.getOrNull(index)?.first
+                    if (viewModel.filter.value != filter) viewModel.filter.value = filter
+                    coroutineScope.launch { lazyListState.animateScrollToItem(0) }
+                },
+                showBottomDivider = true,
+                modifier =
+                    Modifier
+                        .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top).add(WindowInsets(top = AppBarHeight)))
+                        .fillMaxWidth(),
+            )
+        }
 
         LazyColumn(
             state = lazyListState,

@@ -18,13 +18,20 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -60,6 +67,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,8 +77,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -668,23 +679,131 @@ fun AodPlayerScreen(
             )
 
             if (showExitButton && !isAmbient) {
-                // Keep the reference's unobtrusive chevrons, with both swipe and accessible tap.
                 val exitThreshold = with(density) { 64.dp.toPx() }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.align(Alignment.BottomCenter).width(120.dp).height(48.dp)
-                        .clickable(onClickLabel = "Exit always-on display", onClick = onExit)
-                        .pointerInput(onExit, exitThreshold) {
-                            var distance = 0f
-                            detectHorizontalDragGestures(
-                                onDragStart = { distance = 0f },
-                                onHorizontalDrag = { change, amount -> change.consume(); distance += amount },
-                                onDragEnd = { if (distance >= exitThreshold) onExit(); distance = 0f },
-                                onDragCancel = { distance = 0f },
-                            )
-                        },
+                var dragOffsetY by remember { mutableFloatStateOf(0f) }
+                var dragOffsetX by remember { mutableFloatStateOf(0f) }
+                val swipeTransition = rememberInfiniteTransition(label = "aodExitSwipe")
+                val swipePhase by swipeTransition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec =
+                        infiniteRepeatable(
+                            animation = tween(durationMillis = 1600, easing = FastOutSlowInEasing),
+                            repeatMode = RepeatMode.Restart,
+                        ),
+                    label = "aodExitSwipePhase",
+                )
+                val topChevronAlpha =
+                    ((swipePhase - 0.15f) * 2.2f).coerceIn(0f, 1f) * (1f - swipePhase).coerceIn(0f, 1f) * 2.1f
+                val bottomChevronAlpha =
+                    (swipePhase * 2.4f).coerceIn(0f, 1f) * (1f - (swipePhase * 0.85f)).coerceIn(0f, 1f) * 1.9f
+                val chevronLiftPx = with(density) { (swipePhase * 8f).dp.toPx() }
+                val animatedDragX by animateFloatAsState(
+                    targetValue = dragOffsetX.coerceIn(0f, exitThreshold),
+                    animationSpec = tween(durationMillis = 90),
+                    label = "aodDragX",
+                )
+                val animatedDragY by animateFloatAsState(
+                    targetValue = dragOffsetY.coerceIn(-exitThreshold, 0f),
+                    animationSpec = tween(durationMillis = 90),
+                    label = "aodDragY",
+                )
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .width(160.dp)
+                            .height(52.dp)
+                            .graphicsLayer {
+                                translationX = animatedDragX * 0.35f
+                                translationY = animatedDragY * 0.45f
+                            }
+                            .clickable(onClickLabel = "Exit always-on display", onClick = onExit)
+                            .pointerInput(onExit, exitThreshold) {
+                                detectDragGestures(
+                                    onDragStart = {
+                                        dragOffsetX = 0f
+                                        dragOffsetY = 0f
+                                    },
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        dragOffsetX += dragAmount.x
+                                        dragOffsetY += dragAmount.y
+                                    },
+                                    onDragEnd = {
+                                        if (dragOffsetY <= -exitThreshold || dragOffsetX >= exitThreshold) {
+                                            onExit()
+                                        }
+                                        dragOffsetX = 0f
+                                        dragOffsetY = 0f
+                                    },
+                                    onDragCancel = {
+                                        dragOffsetX = 0f
+                                        dragOffsetY = 0f
+                                    },
+                                )
+                            },
                 ) {
-                    Text("›››", color = White65, fontSize = 32.sp, fontWeight = FontWeight.Light)
+                    Canvas(
+                        modifier =
+                            Modifier
+                                .width(28.dp)
+                                .height(22.dp),
+                    ) {
+                        val centerX = size.width / 2f
+                        val wing = size.width * 0.28f
+                        val tipHeight = 5.dp.toPx()
+                        val strokePx = 1.8.dp.toPx()
+                        val baseTopY = size.height * 0.44f - chevronLiftPx * 0.55f
+                        val baseBottomY = size.height * 0.78f - chevronLiftPx * 0.35f
+
+                        val topColor = Color.White.copy(alpha = (0.28f + topChevronAlpha * 0.55f).coerceIn(0f, 0.92f))
+                        drawLine(
+                            color = topColor,
+                            start = Offset(centerX - wing, baseTopY + tipHeight),
+                            end = Offset(centerX, baseTopY),
+                            strokeWidth = strokePx,
+                            cap = StrokeCap.Round,
+                        )
+                        drawLine(
+                            color = topColor,
+                            start = Offset(centerX, baseTopY),
+                            end = Offset(centerX + wing, baseTopY + tipHeight),
+                            strokeWidth = strokePx,
+                            cap = StrokeCap.Round,
+                        )
+
+                        val bottomColor = Color.White.copy(alpha = (0.22f + bottomChevronAlpha * 0.55f).coerceIn(0f, 0.88f))
+                        drawLine(
+                            color = bottomColor,
+                            start = Offset(centerX - wing, baseBottomY + tipHeight),
+                            end = Offset(centerX, baseBottomY),
+                            strokeWidth = strokePx,
+                            cap = StrokeCap.Round,
+                        )
+                        drawLine(
+                            color = bottomColor,
+                            start = Offset(centerX, baseBottomY),
+                            end = Offset(centerX + wing, baseBottomY + tipHeight),
+                            strokeWidth = strokePx,
+                            cap = StrokeCap.Round,
+                        )
+                    }
+                    Box(
+                        modifier =
+                            Modifier
+                                .width(40.dp)
+                                .height(3.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Color.White.copy(
+                                        alpha = (0.34f + bottomChevronAlpha * 0.30f).coerceIn(0.3f, 0.8f),
+                                    ),
+                                ),
+                    )
                 }
             }
         }

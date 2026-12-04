@@ -8,8 +8,6 @@
 package dev.vxs.frostsoulx.ui.component
 
 import androidx.compose.ui.graphics.Color
-import dev.vxs.frostsoulx.ui.frostsoul.frostSoulTexturedGlass
-import dev.vxs.frostsoulx.ui.frostsoul.rememberFrostSoulDynamicAccent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,7 +33,8 @@ fun Material3SettingsGroup(
     title: String? = null,
     items: List<Material3SettingsItem>,
 ) {
-    val dynamicAccent = rememberFrostSoulDynamicAccent()
+    val sectionAccent = MaterialTheme.colorScheme.primary
+    val groupShape = RoundedCornerShape(20.dp)
     Column(
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -52,12 +51,12 @@ fun Material3SettingsGroup(
                             .width(3.dp)
                             .height(12.dp)
                             .clip(RoundedCornerShape(2.dp))
-                            .background(dynamicAccent),
+                            .background(sectionAccent),
                 )
                 Text(
                     text = it.uppercase(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = dynamicAccent,
+                    color = sectionAccent,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = MaterialTheme.typography.labelSmall.letterSpacing * 1.15f,
                 )
@@ -69,12 +68,16 @@ fun Material3SettingsGroup(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .frostSoulTexturedGlass(shape = RoundedCornerShape(24.dp), tint = dynamicAccent),
-            shape = RoundedCornerShape(24.dp),
+                    .clip(groupShape)
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f),
+                        groupShape,
+                    ),
+            shape = groupShape,
             colors =
                 CardDefaults.cardColors(
-                    containerColor = Color.Transparent,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 ),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -83,7 +86,7 @@ fun Material3SettingsGroup(
                 items.forEachIndexed { index, item ->
                     Material3SettingsItemRow(
                         item = item,
-                        accent = dynamicAccent,
+                        accent = sectionAccent,
                         showDivider = index < items.size - 1,
                     )
                 }

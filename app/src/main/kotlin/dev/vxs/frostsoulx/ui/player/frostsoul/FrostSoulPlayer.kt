@@ -1606,7 +1606,6 @@ private fun FrostSoulAlbumPage(
     onSeekDraggingChanged: (Boolean) -> Unit = {},
     onOpenLyrics: () -> Unit = {},
 ) {
-    val titleScrollState = rememberScrollState()
     Box(modifier = Modifier.fillMaxSize().padding(horizontal = PlayerLayoutTokens.MasterHorizontalPadding)) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1640,25 +1639,24 @@ private fun FrostSoulAlbumPage(
                 horizontalAlignment = Alignment.Start,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             ) {
-                    Box(
+                    Text(
+                        text = uiState.track.title,
+                        style = PlayerLayoutTokens.TrackTitleStyle.copy(color = FrostSoulOnSurface),
+                        maxLines = 1,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(titleScrollState)
+                            .basicMarquee(iterations = Int.MAX_VALUE)
                             .clickable(onClick = onSearchTrack),
-                    ) {
-                        Text(
-                            text = uiState.track.title,
-                            style = PlayerLayoutTokens.TrackTitleStyle.copy(color = FrostSoulOnSurface),
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
+                    )
                     Text(
                         text = uiState.track.artist,
                         style = PlayerLayoutTokens.ArtistSubtitleStyle.copy(color = FrostSoulOnSurfaceMuted),
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 3.dp).clickable(onClick = onShowArtists),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 3.dp)
+                            .basicMarquee(iterations = Int.MAX_VALUE)
+                            .clickable(onClick = onShowArtists),
                     )
                     // Current lyric line sits directly under the artist name, flush with its
                     // left edge (same vertical line as the title/artist), and is tappable to jump
@@ -1835,25 +1833,24 @@ private fun FrostSoulArtworkBlurAlbumPage(
                     ),
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Box(
+                    Text(
+                        text = uiState.track.title,
+                        style = PlayerLayoutTokens.ImmersiveTitleStyle.copy(color = FrostSoulOnSurface),
+                        maxLines = 1,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .basicMarquee()
+                            .basicMarquee(iterations = Int.MAX_VALUE)
                             .clickable(onClick = onSearchTrack),
-                    ) {
-                        Text(
-                            text = uiState.track.title,
-                            style = PlayerLayoutTokens.ImmersiveTitleStyle.copy(color = FrostSoulOnSurface),
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
+                    )
                     Text(
                         text = uiState.track.artist,
                         style = PlayerLayoutTokens.ImmersiveArtistStyle.copy(color = FrostSoulOnSurfaceMuted.copy(alpha = 0.90f)),
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 6.dp).clickable(onClick = onShowArtists),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp)
+                            .basicMarquee(iterations = Int.MAX_VALUE)
+                            .clickable(onClick = onShowArtists),
                     )
                 }
                 Row(
