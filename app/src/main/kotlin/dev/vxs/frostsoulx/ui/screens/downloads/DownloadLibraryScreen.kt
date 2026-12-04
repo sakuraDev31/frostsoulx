@@ -16,6 +16,10 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,46 +27,43 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumFlexibleTopAppBar
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -70,7 +71,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -83,20 +85,33 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import dev.vxs.frostsoulx.LocalPlayerAwareWindowInsets
 import dev.vxs.frostsoulx.LocalPlayerConnection
 import dev.vxs.frostsoulx.R
+import dev.vxs.frostsoulx.constants.HomeLibraryGlassBackgroundKey
 import dev.vxs.frostsoulx.downloads.DownloadEntryUiModel
 import dev.vxs.frostsoulx.downloads.DownloadMediaType
 import dev.vxs.frostsoulx.downloads.DownloadSectionUiModel
 import dev.vxs.frostsoulx.extensions.toMediaItem
 import dev.vxs.frostsoulx.playback.queues.ListQueue
 import dev.vxs.frostsoulx.ui.component.EmptyPlaceholder
+import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulCalmTheme
+import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTabItem
+import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTheme
+import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulUnderlineTabBar
+import dev.vxs.frostsoulx.ui.frostsoul.frostSoulGlass
+import dev.vxs.frostsoulx.ui.frostsoul.frostSoulMaterialGlassBackground
+import dev.vxs.frostsoulx.ui.frostsoul.frostSoulTexturedGlass
+import dev.vxs.frostsoulx.ui.frostsoul.rememberDynamicGlassTint
+import dev.vxs.frostsoulx.ui.frostsoul.rememberFrostSoulDynamicAccent
+import dev.vxs.frostsoulx.ui.premium.PremiumTopBar
 import dev.vxs.frostsoulx.ui.utils.backToMain
 import dev.vxs.frostsoulx.ui.utils.formatFileSize
 import dev.vxs.frostsoulx.utils.makeTimeString
+import dev.vxs.frostsoulx.utils.rememberPreference
 import dev.vxs.frostsoulx.viewmodels.DownloadLibraryEvent
 import dev.vxs.frostsoulx.viewmodels.DownloadLibraryScreenState
 import dev.vxs.frostsoulx.viewmodels.DownloadLibraryTab
@@ -182,7 +197,10 @@ private fun DownloadLibraryScreenContent(
     val tabs = remember { DownloadLibraryTab.entries }
     val pagerState = rememberPagerState(initialPage = tabs.indexOf(selectedTab), pageCount = { tabs.size })
     val scope = rememberCoroutineScope()
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val playerConnection = LocalPlayerConnection.current
+    val mediaMetadata by (playerConnection?.mediaMetadata ?: remember { MutableStateFlow(null) }).collectAsState()
+    val (useGlassBackground) = rememberPreference(HomeLibraryGlassBackgroundKey, defaultValue = true)
+    val dynamicGlassTint = rememberDynamicGlassTint(mediaMetadata)
 
     BackHandler(enabled = isSearchActive, onBack = onCloseSearch)
 
@@ -196,158 +214,184 @@ private fun DownloadLibraryScreenContent(
             .collect { page -> onTabSelected(tabs[page]) }
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = MaterialTheme.colorScheme.surface,
-        topBar = {
-            AnimatedContent(
-                targetState = isSearchActive,
-                transitionSpec = {
-                    fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) togetherWith
-                        fadeOut(spring(stiffness = Spring.StiffnessMediumLow))
-                },
-                label = "downloadLibraryTopBar",
-            ) { searching ->
-                if (searching) {
-                    SearchBar(
-                        inputField = {
-                            SearchBarDefaults.InputField(
-                                query = query,
-                                onQueryChange = onQueryChange,
-                                onSearch = { onSubmitSearch() },
-                                expanded = false,
-                                onExpandedChange = {},
-                                placeholder = { Text(stringResource(R.string.search_downloads)) },
-                                leadingIcon = {
-                                    IconButton(onClick = onCloseSearch) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.arrow_back),
-                                            contentDescription = stringResource(R.string.back_button_desc),
-                                        )
-                                    }
-                                },
-                                trailingIcon =
-                                    if (query.isNotEmpty()) {
-                                        {
-                                            IconButton(onClick = onClearQuery) {
+    FrostSoulCalmTheme {
+        val dynamicAccent = rememberFrostSoulDynamicAccent(mediaMetadata)
+        val colors = FrostSoulTheme.colors
+
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .frostSoulMaterialGlassBackground(
+                        enabled = useGlassBackground,
+                        tintPrimary = dynamicGlassTint.primary,
+                        tintTertiary = dynamicGlassTint.tertiary,
+                        tintSecondary = dynamicGlassTint.secondary,
+                    ),
+        ) {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = Color.Transparent,
+                topBar = {
+                    AnimatedContent(
+                        targetState = isSearchActive,
+                        transitionSpec = {
+                            fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) togetherWith
+                                fadeOut(spring(stiffness = Spring.StiffnessMediumLow))
+                        },
+                        label = "downloadLibraryTopBar",
+                        modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
+                    ) { searching ->
+                        if (searching) {
+                            SearchBar(
+                                inputField = {
+                                    SearchBarDefaults.InputField(
+                                        query = query,
+                                        onQueryChange = onQueryChange,
+                                        onSearch = { onSubmitSearch() },
+                                        expanded = false,
+                                        onExpandedChange = {},
+                                        placeholder = { Text(stringResource(R.string.search_downloads)) },
+                                        leadingIcon = {
+                                            IconButton(onClick = onCloseSearch) {
                                                 Icon(
-                                                    painter = painterResource(R.drawable.close),
-                                                    contentDescription = stringResource(R.string.close),
+                                                    painter = painterResource(R.drawable.arrow_back),
+                                                    contentDescription = stringResource(R.string.back_button_desc),
                                                 )
                                             }
+                                        },
+                                        trailingIcon =
+                                            if (query.isNotEmpty()) {
+                                                {
+                                                    IconButton(onClick = onClearQuery) {
+                                                        Icon(
+                                                            painter = painterResource(R.drawable.close),
+                                                            contentDescription = stringResource(R.string.close),
+                                                        )
+                                                    }
+                                                }
+                                            } else {
+                                                null
+                                            },
+                                    )
+                                },
+                                expanded = false,
+                                onExpandedChange = {},
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp)
+                                        .padding(top = 8.dp, bottom = 6.dp),
+                            ) {}
+                        } else {
+                            Column {
+                                PremiumTopBar(
+                                    title = stringResource(R.string.downloads),
+                                    eyebrow = stringResource(R.string.offline_shortcut),
+                                    navigationIcon = {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier =
+                                                Modifier
+                                                    .size(40.dp)
+                                                    .clip(CircleShape)
+                                                    .frostSoulGlass(shape = CircleShape, tint = dynamicAccent)
+                                                    .combinedClickable(
+                                                        onClick = onBack,
+                                                        onLongClick = onBackToMain,
+                                                    ),
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.arrow_back),
+                                                contentDescription = stringResource(R.string.back_button_desc),
+                                                tint = colors.onSurface,
+                                                modifier = Modifier.size(20.dp),
+                                            )
                                         }
-                                    } else {
-                                        null
                                     },
-                            )
-                        },
-                        expanded = false,
-                        onExpandedChange = {},
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
-                                .padding(top = 8.dp, bottom = 4.dp),
-                    ) {}
-                } else {
-                    Column {
-                        MediumFlexibleTopAppBar(
-                            title = {
-                                Text(
-                                    text = stringResource(R.string.downloads),
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    trailingContent = {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier =
+                                                Modifier
+                                                    .size(40.dp)
+                                                    .clip(CircleShape)
+                                                    .frostSoulGlass(shape = CircleShape, tint = dynamicAccent)
+                                                    .clickable(onClick = onActivateSearch),
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.search),
+                                                contentDescription = stringResource(R.string.search),
+                                                tint = colors.onSurface,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                    },
                                 )
-                            },
-                            navigationIcon = {
-                                dev.vxs.frostsoulx.ui.component.IconButton(
-                                    onClick = onBack,
-                                    onLongClick = onBackToMain,
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.arrow_back),
-                                        contentDescription = null,
-                                    )
-                                }
-                            },
-                            actions = {
-                                IconButton(onClick = onActivateSearch) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.search),
-                                        contentDescription = stringResource(R.string.search),
-                                    )
-                                }
-                            },
-                            colors =
-                                TopAppBarDefaults.topAppBarColors(
-                                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                                    scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-                                ),
-                            scrollBehavior = scrollBehavior,
+                                DownloadTabs(
+                                    tabs = tabs,
+                                    pagerState = pagerState,
+                                    onSelect = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
+                                )
+                            }
+                        }
+                    }
+                },
+                snackbarHost = { SnackbarHost(snackbarHostState) },
+                contentWindowInsets = WindowInsets(0.dp),
+            ) { innerPadding ->
+                when (state) {
+                    is DownloadLibraryScreenState.Loading -> {
+                        Box(
+                            modifier = Modifier.fillMaxSize().padding(innerPadding),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ContainedLoadingIndicator()
+                        }
+                    }
+
+                    is DownloadLibraryScreenState.Error -> {
+                        EmptyPlaceholder(
+                            icon = R.drawable.error,
+                            text = stringResource(state.messageRes),
+                            modifier = Modifier.padding(innerPadding),
                         )
-                        DownloadTabs(
-                            tabs = tabs,
+                    }
+
+                    is DownloadLibraryScreenState.Empty -> {
+                        DownloadPager(
                             pagerState = pagerState,
-                            onSelect = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
+                            query = query,
+                            downloadedSections = emptyList(),
+                            progressSections = emptyList(),
+                            contentPadding = innerPadding,
+                            onOpenEntry = onOpenEntry,
+                            onPauseEntry = onPauseEntry,
+                            onResumeEntry = onResumeEntry,
+                            onRemoveEntry = onRemoveEntry,
+                            onPauseSection = onPauseSection,
+                            onResumeSection = onResumeSection,
+                            onRemoveSection = onRemoveSection,
+                        )
+                    }
+
+                    is DownloadLibraryScreenState.Success -> {
+                        DownloadPager(
+                            pagerState = pagerState,
+                            query = query,
+                            downloadedSections = state.library.downloadedSections,
+                            progressSections = state.library.progressSections,
+                            contentPadding = innerPadding,
+                            onOpenEntry = onOpenEntry,
+                            onPauseEntry = onPauseEntry,
+                            onResumeEntry = onResumeEntry,
+                            onRemoveEntry = onRemoveEntry,
+                            onPauseSection = onPauseSection,
+                            onResumeSection = onResumeSection,
+                            onRemoveSection = onRemoveSection,
                         )
                     }
                 }
-            }
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        contentWindowInsets = WindowInsets(0.dp),
-    ) { innerPadding ->
-        when (state) {
-            is DownloadLibraryScreenState.Loading -> {
-                Box(
-                    modifier = Modifier.fillMaxSize().padding(innerPadding),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    ContainedLoadingIndicator()
-                }
-            }
-
-            is DownloadLibraryScreenState.Error -> {
-                EmptyPlaceholder(
-                    icon = R.drawable.error,
-                    text = stringResource(state.messageRes),
-                    modifier = Modifier.padding(innerPadding),
-                )
-            }
-
-            is DownloadLibraryScreenState.Empty -> {
-                DownloadPager(
-                    pagerState = pagerState,
-                    query = query,
-                    downloadedSections = emptyList(),
-                    progressSections = emptyList(),
-                    contentPadding = innerPadding,
-                    onOpenEntry = onOpenEntry,
-                    onPauseEntry = onPauseEntry,
-                    onResumeEntry = onResumeEntry,
-                    onRemoveEntry = onRemoveEntry,
-                    onPauseSection = onPauseSection,
-                    onResumeSection = onResumeSection,
-                    onRemoveSection = onRemoveSection,
-                )
-            }
-
-            is DownloadLibraryScreenState.Success -> {
-                DownloadPager(
-                    pagerState = pagerState,
-                    query = query,
-                    downloadedSections = state.library.downloadedSections,
-                    progressSections = state.library.progressSections,
-                    contentPadding = innerPadding,
-                    onOpenEntry = onOpenEntry,
-                    onPauseEntry = onPauseEntry,
-                    onResumeEntry = onResumeEntry,
-                    onRemoveEntry = onRemoveEntry,
-                    onPauseSection = onPauseSection,
-                    onResumeSection = onResumeSection,
-                    onRemoveSection = onRemoveSection,
-                )
             }
         }
     }
@@ -359,41 +403,26 @@ private fun DownloadTabs(
     pagerState: PagerState,
     onSelect: (Int) -> Unit,
 ) {
-    PrimaryTabRow(selectedTabIndex = pagerState.currentPage) {
-        tabs.forEachIndexed { index, tab ->
-            Tab(
-                selected = pagerState.currentPage == index,
-                onClick = { onSelect(index) },
-                icon = {
-                    Icon(
-                        painter =
-                            painterResource(
-                                if (tab == DownloadLibraryTab.DOWNLOADED) {
-                                    R.drawable.offline
-                                } else {
-                                    R.drawable.download
-                                },
-                            ),
-                        contentDescription = null,
-                    )
-                },
-                text = {
-                    Text(
-                        text =
-                            stringResource(
-                                if (tab == DownloadLibraryTab.DOWNLOADED) {
-                                    R.string.filter_downloaded
-                                } else {
-                                    R.string.download_in_progress
-                                },
-                            ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-            )
+    val tabItems =
+        tabs.map { tab ->
+            if (tab == DownloadLibraryTab.DOWNLOADED) {
+                FrostSoulTabItem(
+                    label = stringResource(R.string.filter_downloaded),
+                    iconRes = R.drawable.offline,
+                )
+            } else {
+                FrostSoulTabItem(
+                    label = stringResource(R.string.download_in_progress),
+                    iconRes = R.drawable.download,
+                )
+            }
         }
-    }
+    FrostSoulUnderlineTabBar(
+        tabs = tabItems,
+        selectedIndex = pagerState.currentPage,
+        onSelected = onSelect,
+        showBottomDivider = true,
+    )
 }
 
 @Composable
@@ -474,18 +503,95 @@ private fun DownloadSections(
 
     val layoutDirection = LocalLayoutDirection.current
     val playerPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()
+    val dynamicAccent = rememberFrostSoulDynamicAccent()
+    val colors = FrostSoulTheme.colors
+    val totalItems = remember(sections) {
+        sections.sumOf { section -> section.entries.sumOf { entry -> entry.totalCount.coerceAtLeast(1) } }
+    }
+    val activeSpeedBytes = remember(sections) { sections.sumOf { it.speedBytesPerSecond } }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
         contentPadding =
             PaddingValues(
                 start = contentPadding.calculateStartPadding(layoutDirection) + 16.dp,
-                top = contentPadding.calculateTopPadding() + 16.dp,
+                top = contentPadding.calculateTopPadding() + 12.dp,
                 end = contentPadding.calculateEndPadding(layoutDirection) + 16.dp,
                 bottom = playerPadding.calculateBottomPadding() + 24.dp,
             ),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        item(key = "download_overview_summary") {
+            val summaryShape = RoundedCornerShape(22.dp)
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 840.dp)
+                        .clip(summaryShape)
+                        .frostSoulTexturedGlass(shape = summaryShape, tint = dynamicAccent)
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier =
+                            Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(dynamicAccent.copy(alpha = 0.16f))
+                                .border(0.8.dp, dynamicAccent.copy(alpha = 0.40f), CircleShape),
+                    ) {
+                        Icon(
+                            painter = painterResource(if (inProgress) R.drawable.download else R.drawable.offline),
+                            contentDescription = null,
+                            tint = dynamicAccent,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text =
+                                stringResource(
+                                    if (inProgress) R.string.download_in_progress else R.string.filter_downloaded,
+                                ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = dynamicAccent,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = pluralStringResource(R.plurals.n_song, totalItems, totalItems),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.onSurface,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    if (inProgress && activeSpeedBytes > 0L) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .clip(CircleShape)
+                                    .background(dynamicAccent.copy(alpha = 0.14f))
+                                    .border(0.7.dp, dynamicAccent.copy(alpha = 0.35f), CircleShape)
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.download_speed, formatFileSize(activeSpeedBytes)),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = dynamicAccent,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         sections.forEach { section ->
             item(
                 key = "header:${section.mediaType}",
@@ -541,20 +647,45 @@ private fun DownloadSectionHeader(
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    val dynamicAccent = rememberFrostSoulDynamicAccent()
+    val colors = FrostSoulTheme.colors
+    val shape = RoundedCornerShape(22.dp)
+
+    Box(
+        modifier =
+            modifier
+                .clip(shape)
+                .frostSoulTexturedGlass(shape = shape, tint = dynamicAccent)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
-        ListItem(
-            headlineContent = {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier =
+                    Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(dynamicAccent.copy(alpha = 0.16f))
+                        .border(0.9.dp, dynamicAccent.copy(alpha = 0.40f), RoundedCornerShape(14.dp)),
+            ) {
+                Icon(
+                    painter = painterResource(section.mediaType.iconRes()),
+                    contentDescription = null,
+                    tint = dynamicAccent,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(section.mediaType.titleRes()),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.onSurface,
                 )
-            },
-            supportingContent = {
                 Text(
                     text =
                         if (inProgress) {
@@ -566,48 +697,34 @@ private fun DownloadSectionHeader(
                         } else {
                             section.countText()
                         },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-            },
-            leadingContent = {
-                Surface(
-                    modifier = Modifier.size(52.dp),
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.primary,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            painter = painterResource(section.mediaType.iconRes()),
-                            contentDescription = null,
-                            modifier = Modifier.size(26.dp),
-                        )
-                    }
-                }
-            },
-            trailingContent = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (inProgress) {
-                        PrimaryFilledIconButton(
-                            icon = if (section.paused) R.drawable.play else R.drawable.pause,
-                            contentDescription =
-                                stringResource(
-                                    if (section.paused) R.string.resume_download else R.string.pause_download,
-                                ),
-                            onClick = if (section.paused) onResume else onPause,
-                        )
-                    }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (inProgress) {
                     PrimaryFilledIconButton(
-                        icon = if (inProgress) R.drawable.close else R.drawable.delete,
+                        icon = if (section.paused) R.drawable.play else R.drawable.pause,
                         contentDescription =
-                            stringResource(if (inProgress) android.R.string.cancel else R.string.remove_download),
-                        onClick = onRemove,
+                            stringResource(
+                                if (section.paused) R.string.resume_download else R.string.pause_download,
+                            ),
+                        accent = dynamicAccent,
+                        onClick = if (section.paused) onResume else onPause,
                     )
                 }
-            },
-            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        )
+                PrimaryFilledIconButton(
+                    icon = if (inProgress) R.drawable.close else R.drawable.delete,
+                    contentDescription =
+                        stringResource(if (inProgress) android.R.string.cancel else R.string.remove_download),
+                    accent = dynamicAccent,
+                    subtle = !inProgress,
+                    onClick = onRemove,
+                )
+            }
+        }
     }
 }
 
@@ -621,113 +738,138 @@ private fun DownloadEntry(
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(
-        onClick = onOpen,
-        modifier = modifier,
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    val dynamicAccent = rememberFrostSoulDynamicAccent()
+    val colors = FrostSoulTheme.colors
+    val shape = RoundedCornerShape(20.dp)
+
+    Box(
+        modifier =
+            modifier
+                .clip(shape)
+                .frostSoulGlass(shape = shape, tint = dynamicAccent)
+                .clickable(onClick = onOpen)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
-        ListItem(
-            headlineContent = {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            AsyncImage(
+                model = entry.thumbnailUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                placeholder = painterResource(entry.placeholderIcon()),
+                error = painterResource(entry.placeholderIcon()),
+                modifier =
+                    Modifier
+                        .size(58.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .border(0.8.dp, colors.outline.copy(alpha = 0.35f), RoundedCornerShape(14.dp)),
+            )
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Text(
                     text = entry.title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-            },
-            supportingContent = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    entry.supportingText?.let { supportingText ->
-                        Text(
-                            text = supportingText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (inProgress) {
-                        if (entry.failed) {
-                            Text(
-                                text = stringResource(R.string.download_failed_state),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.download_progress_percent, entry.percent),
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                            Text(
-                                text = stringResource(R.string.download_speed, formatFileSize(entry.speedBytesPerSecond)),
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
-                        LinearWavyProgressIndicator(
-                            progress = { entry.progress },
-                            modifier = Modifier.fillMaxWidth(),
-                            amplitude = { if (entry.paused) 0f else 1f },
-                        )
-                    } else if (entry.destinationRoute != null || entry.totalCount > 1) {
-                        Text(
-                            text = pluralStringResource(R.plurals.n_song, entry.totalCount, entry.totalCount),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
-            },
-            leadingContent = {
-                AsyncImage(
-                    model = entry.thumbnailUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    placeholder = painterResource(entry.placeholderIcon()),
-                    error = painterResource(entry.placeholderIcon()),
-                    modifier = Modifier.size(64.dp).clip(MaterialTheme.shapes.medium),
-                )
-            },
-            trailingContent = {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (!inProgress) {
-                        entry.durationSeconds?.let { durationSeconds ->
-                            Surface(
-                                shape = MaterialTheme.shapes.extraLarge,
-                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            ) {
-                                Text(
-                                    text = makeTimeString(durationSeconds * 1_000L),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                )
-                            }
-                        }
-                    } else {
-                        PrimaryFilledIconButton(
-                            icon = if (entry.paused) R.drawable.play else R.drawable.pause,
-                            contentDescription =
-                                stringResource(
-                                    if (entry.paused) R.string.resume_download else R.string.pause_download,
-                                ),
-                            onClick = if (entry.paused) onResume else onPause,
-                        )
-                    }
-                    PrimaryFilledIconButton(
-                        icon = if (inProgress) R.drawable.close else R.drawable.delete,
-                        contentDescription =
-                            stringResource(if (inProgress) android.R.string.cancel else R.string.remove_download),
-                        onClick = onRemove,
+                entry.supportingText?.let { supportingText ->
+                    Text(
+                        text = supportingText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-            },
-            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        )
+                if (inProgress) {
+                    if (entry.failed) {
+                        Text(
+                            text = stringResource(R.string.download_failed_state),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.download_progress_percent, entry.percent),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = dynamicAccent,
+                        )
+                        Text(
+                            text = stringResource(R.string.download_speed, formatFileSize(entry.speedBytesPerSecond)),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.onSurfaceMuted,
+                        )
+                    }
+                    LinearWavyProgressIndicator(
+                        progress = { entry.progress },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = dynamicAccent,
+                        trackColor = dynamicAccent.copy(alpha = 0.22f),
+                        amplitude = { if (entry.paused) 0f else 1f },
+                    )
+                } else if (entry.destinationRoute != null || entry.totalCount > 1) {
+                    Text(
+                        text = pluralStringResource(R.plurals.n_song, entry.totalCount, entry.totalCount),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceMuted,
+                    )
+                }
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!inProgress) {
+                    entry.durationSeconds?.let { durationSeconds ->
+                        Box(
+                            modifier =
+                                Modifier
+                                    .clip(CircleShape)
+                                    .background(colors.surfaceGlassStrong.copy(alpha = 0.72f))
+                                    .border(0.7.dp, colors.outline.copy(alpha = 0.35f), CircleShape)
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                        ) {
+                            Text(
+                                text = makeTimeString(durationSeconds * 1_000L),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSurfaceMuted,
+                            )
+                        }
+                    }
+                } else {
+                    PrimaryFilledIconButton(
+                        icon = if (entry.paused) R.drawable.play else R.drawable.pause,
+                        contentDescription =
+                            stringResource(
+                                if (entry.paused) R.string.resume_download else R.string.pause_download,
+                            ),
+                        accent = dynamicAccent,
+                        onClick = if (entry.paused) onResume else onPause,
+                    )
+                }
+                PrimaryFilledIconButton(
+                    icon = if (inProgress) R.drawable.close else R.drawable.delete,
+                    contentDescription =
+                        stringResource(if (inProgress) android.R.string.cancel else R.string.remove_download),
+                    accent = dynamicAccent,
+                    subtle = !inProgress,
+                    onClick = onRemove,
+                )
+            }
+        }
     }
 }
 
@@ -735,21 +877,40 @@ private fun DownloadEntry(
 private fun PrimaryFilledIconButton(
     icon: Int,
     contentDescription: String,
+    accent: Color,
+    subtle: Boolean = false,
     onClick: () -> Unit,
 ) {
-    FilledIconButton(
-        onClick = onClick,
-        shapes = IconButtonDefaults.shapes(),
-        colors =
-            IconButtonDefaults.filledIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ),
+    val contentTint =
+        if (subtle) {
+            FrostSoulTheme.colors.onSurfaceMuted
+        } else if (accent.luminance() > 0.5f) {
+            Color.Black
+        } else {
+            Color.White
+        }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .then(
+                    if (subtle) {
+                        Modifier
+                            .background(FrostSoulTheme.colors.surfaceGlassStrong.copy(alpha = 0.7f))
+                            .border(0.8.dp, FrostSoulTheme.colors.outline.copy(alpha = 0.35f), CircleShape)
+                    } else {
+                        Modifier.background(accent)
+                    },
+                )
+                .clickable(onClick = onClick),
     ) {
         Icon(
             painter = painterResource(icon),
             contentDescription = contentDescription,
-            modifier = Modifier.size(20.dp),
+            tint = contentTint,
+            modifier = Modifier.size(18.dp),
         )
     }
 }

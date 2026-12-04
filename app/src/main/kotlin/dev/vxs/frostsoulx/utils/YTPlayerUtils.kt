@@ -48,7 +48,7 @@ object YTPlayerUtils {
     private const val DEFAULT_STREAM_EXPIRE_SECONDS = 300
     private const val MAX_PLAYBACK_DATA_CACHE_ENTRIES = 128
     private const val PLAYBACK_DATA_RESOLUTION_MUTEX_COUNT = 32
-    private const val DOWNLOAD_TOKEN_WAIT_MS = 8_000L
+    private const val DOWNLOAD_TOKEN_WAIT_MS = 2_000L
     const val STREAM_URL_EXPIRY_SAFETY_MS = 60_000L
     private val RETRYABLE_STREAM_RESPONSE_CODES = setOf(403, 404, 410, 416)
 
@@ -648,10 +648,6 @@ object YTPlayerUtils {
         listOf(
             PlayerStreamClient.ANDROID_VR,
             PlayerStreamClient.IOS,
-            PlayerStreamClient.ANDROID_MUSIC,
-            PlayerStreamClient.WEB_REMIX,
-            PlayerStreamClient.HI_RES_LOSSLESS,
-            PlayerStreamClient.TVHTML5,
         )
 
     private suspend fun refreshIpRotationForBotDetection(

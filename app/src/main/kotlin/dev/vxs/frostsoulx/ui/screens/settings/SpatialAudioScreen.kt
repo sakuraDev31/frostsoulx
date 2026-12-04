@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.navigation.NavController
+import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTabItem
+import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulUnderlineTabBar
 import dev.vxs.frostsoulx.LocalPlayerAwareWindowInsets
 import dev.vxs.frostsoulx.LocalPlayerConnection
 import dev.vxs.frostsoulx.R
@@ -249,45 +251,21 @@ fun SpatialAudioScreen(navController: NavController) {
 
             // Screen 1: Main 3-Tab Spatial Audio Screen (Effects | My presets | Equalizer)
             else -> {
-                Scaffold(
-                    modifier = Modifier.fillMaxSize(),
-                    snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-                    topBar = {
-                        TopAppBar(
-                            title = {
-                                Text(
-                                    text = stringResource(R.string.spatial_audio_title),
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
+                FrostSoulSettingsScaffold(
+                    title = stringResource(R.string.spatial_audio_title),
+                    onBack = { navController.navigateUp() },
+                    snackbarHostState = snackbarHostState,
+                    trailingContent = {
+                        // Master switch: dims content to 38% alpha and disables interaction when off
+                        Switch(
+                            checked = controls.enabled,
+                            onCheckedChange = { checked ->
+                                updateControls(controls.copy(enabled = checked))
                             },
-                            navigationIcon = {
-                                IconButton(onClick = { navController.navigateUp() }) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.arrow_back),
-                                        contentDescription = "Back",
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                }
-                            },
-                            actions = {
-                                // Master switch: dims content to 38% alpha and disables interaction when off
-                                Switch(
-                                    checked = controls.enabled,
-                                    onCheckedChange = { checked ->
-                                        updateControls(controls.copy(enabled = checked))
-                                    },
-                                    modifier = Modifier
-                                        .padding(end = 12.dp)
-                                        .semantics { contentDescription = "Master spatial audio switch" },
-                                )
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.surface,
-                            ),
+                            modifier = Modifier
+                                .semantics { contentDescription = "Master spatial audio switch" },
                         )
                     },
-                    containerColor = MaterialTheme.colorScheme.surface,
                 ) { innerPadding ->
                     Column(
                         modifier = Modifier
@@ -295,41 +273,17 @@ fun SpatialAudioScreen(navController: NavController) {
                             .padding(innerPadding),
                     ) {
                         // 3-Tab Row: Effects | My presets | Equalizer
-                        TabRow(
-                            selectedTabIndex = selectedTab,
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            contentColor = MaterialTheme.colorScheme.primary,
-                            indicator = { tabPositions ->
-                                TabRowDefaults.SecondaryIndicator(
-                                    Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
-                                    height = 3.dp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            },
-                            divider = {},
-                        ) {
-                            val tabs = listOf(
-                                stringResource(R.string.spatial_tab_effects),
-                                stringResource(R.string.spatial_tab_presets),
-                                stringResource(R.string.spatial_tab_equalizer),
-                            )
-                            tabs.forEachIndexed { index, tabTitle ->
-                                val selected = selectedTab == index
-                                Tab(
-                                    selected = selected,
-                                    onClick = { selectTab(index) },
-                                    text = {
-                                        Text(
-                                            text = tabTitle,
-                                            style = MaterialTheme.typography.titleSmall.copy(
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            ),
-                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    },
-                                )
-                            }
-                        }
+                        val spatialTabs = listOf(
+                            FrostSoulTabItem(stringResource(R.string.spatial_tab_effects)),
+                            FrostSoulTabItem(stringResource(R.string.spatial_tab_presets)),
+                            FrostSoulTabItem(stringResource(R.string.spatial_tab_equalizer)),
+                        )
+                        FrostSoulUnderlineTabBar(
+                            tabs = spatialTabs,
+                            selectedIndex = selectedTab,
+                            onSelected = { index -> selectTab(index) },
+                            showBottomDivider = true,
+                        )
 
                         // Content container: When master switch is off, dims to 38% alpha and disables interaction
                         Box(

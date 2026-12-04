@@ -82,7 +82,9 @@ import dev.vxs.frostsoulx.ui.component.TagsManagementDialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.vxs.frostsoulx.constants.HomeLibraryGlassBackgroundKey
 import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulCalmTheme
+import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTabItem
 import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTheme
+import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulUnderlineTabBar
 import dev.vxs.frostsoulx.ui.frostsoul.frostSoulCalmScreenBackground
 import dev.vxs.frostsoulx.ui.frostsoul.frostSoulMaterialGlassBackground
 import dev.vxs.frostsoulx.ui.frostsoul.rememberDynamicGlassTint
@@ -301,63 +303,13 @@ private fun LibraryTextTabs(
     onSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (labels.isEmpty()) return
-
-    val labelWidths = remember { mutableStateMapOf<Int, Int>() }
-    val density = LocalDensity.current
-
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(24.dp),
-        verticalAlignment = Alignment.Bottom,
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = FrostSoulTheme.spacing.page)
-            .heightIn(min = 52.dp),
-    ) {
-        labels.forEachIndexed { index, label ->
-            val selected = index == selectedIndex
-            val labelWidth = labelWidths[index]?.let { with(density) { it.toDp() } } ?: 0.dp
-            val underlineWidth by animateDpAsState(
-                targetValue = if (selected) labelWidth else 0.dp,
-                animationSpec = spring(
-                    dampingRatio = 0.72f,
-                    stiffness = Spring.StiffnessMedium,
-                ),
-                label = "library_tab_underline",
-            )
-
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .clickable { onSelected(index) }
-                    .padding(top = 8.dp),
-            ) {
-                Text(
-                    text = label,
-                    color = if (selected) {
-                        FrostSoulTheme.colors.onSurface
-                    } else {
-                        FrostSoulTheme.colors.onSurfaceMuted
-                    },
-                    style = FrostSoulTheme.typography.body.copy(
-                        fontSize = 16.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    ),
-                    maxLines = 1,
-                    onTextLayout = { result -> labelWidths[index] = result.size.width },
-                )
-                Box(
-                    modifier = Modifier
-                        .padding(top = 8.dp)
-                        .width(underlineWidth)
-                        .height(2.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(FrostSoulTheme.colors.onSurface),
-                )
-            }
-        }
-    }
+    val tabs = remember(labels) { labels.map { FrostSoulTabItem(label = it) } }
+    FrostSoulUnderlineTabBar(
+        tabs = tabs,
+        selectedIndex = selectedIndex,
+        onSelected = onSelected,
+        modifier = modifier,
+    )
 }
 
 @Composable

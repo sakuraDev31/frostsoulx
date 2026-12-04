@@ -19,7 +19,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import dev.vxs.frostsoulx.ui.frostsoul.frostSoulTexturedGlass
+import dev.vxs.frostsoulx.ui.frostsoul.rememberFrostSoulDynamicAccent
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -185,6 +188,7 @@ fun PreferenceEntry(
             preferenceItemShapeForPosition(groupPosition)
         }
     val resolvedShape = shape ?: preferenceItemShape
+    val dynamicAccent = rememberFrostSoulDynamicAccent()
     val interactionSource = remember { MutableInteractionSource() }
     val rowContent: @Composable () -> Unit = {
         Row(
@@ -210,12 +214,13 @@ fun PreferenceEntry(
                     modifier =
                         Modifier
                             .align(Alignment.CenterVertically)
-                            .size(38.dp)
+                            .size(40.dp)
                             .clip(preferenceIconShape)
-                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+                            .background(dynamicAccent.copy(alpha = 0.14f))
+                            .border(0.8.dp, dynamicAccent.copy(alpha = 0.32f), preferenceIconShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
+                    CompositionLocalProvider(LocalContentColor provides dynamicAccent) {
                         icon()
                     }
                 }
@@ -264,7 +269,7 @@ fun PreferenceEntry(
                     horizontal = if (inGroup) 0.dp else 16.dp,
                     vertical = if (inGroup) 0.dp else 3.dp,
                 ).clip(resolvedShape)
-                .frostSoulGlass(resolvedShape),
+                .frostSoulTexturedGlass(resolvedShape, tint = dynamicAccent),
     ) {
         rowContent()
     }
@@ -1145,12 +1150,26 @@ fun PreferenceGroupTitle(
     title: String,
     modifier: Modifier = Modifier,
 ) {
-    Text(
-        text = title.uppercase(),
-        style = MaterialTheme.typography.labelSmall,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        letterSpacing = MaterialTheme.typography.labelSmall.letterSpacing * 1.15f,
+    val dynamicAccent = rememberFrostSoulDynamicAccent()
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier.semantics { heading() }.padding(horizontal = 4.dp, vertical = 10.dp),
-    )
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .width(3.dp)
+                    .height(12.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(dynamicAccent),
+        )
+        Text(
+            text = title.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = dynamicAccent,
+            letterSpacing = MaterialTheme.typography.labelSmall.letterSpacing * 1.15f,
+        )
+    }
 }

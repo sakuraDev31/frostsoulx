@@ -11,10 +11,15 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
-import dev.vxs.frostsoulx.ui.frostsoul.frostSoulGlass
-import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTheme
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import dev.vxs.frostsoulx.ui.frostsoul.frostSoulGlass
+import dev.vxs.frostsoulx.ui.frostsoul.frostSoulTexturedGlass
+import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTheme
+import dev.vxs.frostsoulx.ui.frostsoul.rememberFrostSoulDynamicAccent
+import dev.vxs.frostsoulx.ui.frostsoul.rememberMaterialSystemTint
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -139,6 +144,12 @@ fun LibraryMixScreen(
     val topMixesUiState by viewModel.topMixesUiState.collectAsStateWithLifecycle()
     val spotifyPlaylists by spotifyLibraryViewModel.playlists.collectAsStateWithLifecycle()
     val (showSpotifyPlaylists) = rememberPreference(ShowSpotifyPlaylistsKey, false)
+    val dynamicAccent = rememberFrostSoulDynamicAccent()
+    val systemTint = rememberMaterialSystemTint()
+    val dynamicAccentInk = remember(dynamicAccent) {
+        if (dynamicAccent.luminance() > 0.5f) Color.Black else Color.White
+    }
+    val glassSurfaceColors = FrostSoulTheme.colors
 
     val filteredPlaylistIds by database
         .playlistIdsByTags(
@@ -226,31 +237,40 @@ fun LibraryMixScreen(
                 if (recentSongs.isNotEmpty()) {
                     item(key = "recently_played") {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                text = stringResource(R.string.recently_played),
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Normal),
-                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-                                color = MaterialTheme.colorScheme.onBackground,
+                            LibrarySectionHeader(
+                                title = stringResource(R.string.recently_played),
+                                accentColor = dynamicAccent,
                             )
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 24.dp),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 items(recentSongs) { song ->
                                     Column(
                                         modifier =
                                             Modifier
-                                                .width(110.dp)
+                                                .width(120.dp)
+                                                .clip(RoundedCornerShape(22.dp))
+                                                .frostSoulTexturedGlass(
+                                                    shape = RoundedCornerShape(22.dp),
+                                                    tint = dynamicAccent,
+                                                )
                                                 .clickable {
                                                     playerConnection.playQueue(ListQueue(items = listOf(song.toMediaItem())))
-                                                },
+                                                }
+                                                .padding(8.dp),
                                     ) {
                                         Box(
                                             modifier =
                                                 Modifier
-                                                    .size(110.dp)
-                                                    .clip(RoundedCornerShape(28.dp)),
+                                                    .size(104.dp)
+                                                    .clip(RoundedCornerShape(16.dp))
+                                                    .border(
+                                                        0.8.dp,
+                                                        glassSurfaceColors.outline.copy(alpha = 0.35f),
+                                                        RoundedCornerShape(16.dp),
+                                                    ),
                                         ) {
                                             AsyncImage(
                                                 model = song.song.thumbnailUrl,
@@ -258,21 +278,20 @@ fun LibraryMixScreen(
                                                 contentScale = ContentScale.Crop,
                                                 modifier = Modifier.fillMaxSize(),
                                             )
-                                            // Play Overlay button
                                             Box(
                                                 modifier =
                                                     Modifier
                                                         .align(Alignment.BottomEnd)
-                                                        .padding(8.dp)
+                                                        .padding(6.dp)
                                                         .size(28.dp)
                                                         .clip(CircleShape)
-                                                        .background(MaterialTheme.colorScheme.primary),
+                                                        .background(dynamicAccent),
                                                 contentAlignment = Alignment.Center,
                                             ) {
                                                 Icon(
                                                     painter = painterResource(id = R.drawable.play),
                                                     contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                                    tint = dynamicAccentInk,
                                                     modifier = Modifier.size(14.dp),
                                                 )
                                             }
@@ -283,14 +302,14 @@ fun LibraryMixScreen(
                                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
-                                            color = MaterialTheme.colorScheme.onBackground,
+                                            color = glassSurfaceColors.onSurface,
                                         )
                                         Text(
                                             text = song.artists.joinToString(", ") { it.name },
                                             style = MaterialTheme.typography.bodySmall,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
-                                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                                            color = glassSurfaceColors.onSurfaceMuted,
                                         )
                                     }
                                 }
@@ -317,8 +336,8 @@ fun LibraryMixScreen(
                                 title = stringResource(R.string.liked_songs),
                                 countText = "$likedSongsCount ${stringResource(R.string.tracks_label)}",
                                 iconRes = R.drawable.favorite,
-                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
-                                iconColor = MaterialTheme.colorScheme.error,
+                                containerColor = Color(0xFFFF5C7A),
+                                iconColor = Color(0xFFFF6B86),
                                 modifier = Modifier.weight(1f),
                                 onClick = { navController.navigate("auto_playlist/liked") },
                             )
@@ -328,8 +347,8 @@ fun LibraryMixScreen(
                                 title = stringResource(R.string.offline_shortcut),
                                 countText = stringResource(R.string.downloaded_desc),
                                 iconRes = R.drawable.offline,
-                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                                iconColor = MaterialTheme.colorScheme.primary,
+                                containerColor = dynamicAccent,
+                                iconColor = dynamicAccent,
                                 modifier = Modifier.weight(1f),
                                 onClick = { navController.navigate("auto_playlist/downloaded") },
                             )
@@ -344,8 +363,8 @@ fun LibraryMixScreen(
                                 title = stringResource(R.string.cached),
                                 countText = stringResource(R.string.instant_playback),
                                 iconRes = R.drawable.cached,
-                                containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f),
-                                iconColor = MaterialTheme.colorScheme.tertiary,
+                                containerColor = systemTint.tertiary,
+                                iconColor = systemTint.tertiary,
                                 modifier = Modifier.weight(1f),
                                 onClick = { navController.navigate("cache_playlist/cached") },
                             )
@@ -355,8 +374,8 @@ fun LibraryMixScreen(
                                 title = stringResource(R.string.local_files),
                                 countText = stringResource(R.string.on_device),
                                 iconRes = R.drawable.snippet_folder,
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
-                                iconColor = MaterialTheme.colorScheme.secondary,
+                                containerColor = systemTint.secondary,
+                                iconColor = systemTint.secondary,
                                 modifier = Modifier.weight(1f),
                                 onClick = { navController.navigate("local_songs") },
                             )
@@ -370,8 +389,8 @@ fun LibraryMixScreen(
                                 title = topPlaylistTitle,
                                 countText = stringResource(R.string.all_time),
                                 iconRes = R.drawable.trending_up,
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
-                                iconColor = MaterialTheme.colorScheme.secondary,
+                                containerColor = systemTint.tertiary,
+                                iconColor = systemTint.tertiary,
                                 modifier = Modifier.weight(1f),
                                 onClick = { navController.navigate("top_playlist/$topSize") },
                             )
@@ -380,8 +399,8 @@ fun LibraryMixScreen(
                                 title = stringResource(R.string.playlists),
                                 countText = "Your collections",
                                 iconRes = R.drawable.queue_music,
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                iconColor = MaterialTheme.colorScheme.primary,
+                                containerColor = dynamicAccent,
+                                iconColor = dynamicAccent,
                                 modifier = Modifier.weight(1f),
                                 onClick = { onTabSelected(LibraryFilter.PLAYLISTS) },
                             )
@@ -424,37 +443,16 @@ fun LibraryMixScreen(
                 if (visiblePlaylists.isNotEmpty() || visibleSpotifyPlaylists.isNotEmpty()) {
                     item(key = "your_playlists") {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 24.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.your_playlists),
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                )
-                                Text(
-                                    text = stringResource(R.string.see_all),
-                                    style =
-                                        MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.primary,
-                                        ),
-                                    modifier =
-                                        Modifier
-                                            .clip(CircleShape)
-                                            .clickable { onTabSelected(LibraryFilter.PLAYLISTS) }
-                                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                                )
-                            }
+                            LibrarySectionHeader(
+                                title = stringResource(R.string.your_playlists),
+                                accentColor = dynamicAccent,
+                                actionLabel = stringResource(R.string.see_all),
+                                onActionClick = { onTabSelected(LibraryFilter.PLAYLISTS) },
+                            )
 
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 24.dp),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
@@ -466,7 +464,7 @@ fun LibraryMixScreen(
                                     val cardBgColor =
                                         rememberArtworkCardColor(
                                             thumbnailUrl = playlist.thumbnails.getOrNull(0),
-                                            fallbackColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                            fallbackColor = dynamicAccent,
                                         )
 
                                     val interactionSource = remember { MutableInteractionSource() }
@@ -484,12 +482,15 @@ fun LibraryMixScreen(
                                     Column(
                                         modifier =
                                             Modifier
-                                                .width(130.dp)
+                                                .width(136.dp)
                                                 .graphicsLayer {
                                                     scaleX = scale
                                                     scaleY = scale
-                                                }.clip(RoundedCornerShape(32.dp))
-                                                .background(cardBgColor)
+                                                }.clip(RoundedCornerShape(24.dp))
+                                                .frostSoulTexturedGlass(
+                                                    shape = RoundedCornerShape(24.dp),
+                                                    tint = cardBgColor,
+                                                )
                                                 .clickable(
                                                     interactionSource = interactionSource,
                                                     indication = null,
@@ -502,13 +503,13 @@ fun LibraryMixScreen(
                                                             navController.navigate("local_playlist/${playlist.id}")
                                                         }
                                                     },
-                                                ).padding(12.dp),
+                                                ).padding(10.dp),
                                     ) {
                                         Box(
                                             modifier =
                                                 Modifier
-                                                    .size(106.dp)
-                                                    .clip(RoundedCornerShape(24.dp)),
+                                                    .size(116.dp)
+                                                    .clip(RoundedCornerShape(18.dp)),
                                         ) {
                                             AsyncImage(
                                                 model = playlist.thumbnails.getOrNull(0),
@@ -516,7 +517,6 @@ fun LibraryMixScreen(
                                                 contentScale = ContentScale.Crop,
                                                 modifier = Modifier.fillMaxSize(),
                                             )
-                                            // Play Overlay button
                                             Box(
                                                 modifier =
                                                     Modifier
@@ -524,7 +524,7 @@ fun LibraryMixScreen(
                                                         .padding(6.dp)
                                                         .size(28.dp)
                                                         .clip(CircleShape)
-                                                        .background(MaterialTheme.colorScheme.primary)
+                                                        .background(dynamicAccent)
                                                         .clickable {
                                                             playerConnection.let { conn ->
                                                                 coroutineScope.launch {
@@ -543,7 +543,7 @@ fun LibraryMixScreen(
                                                 Icon(
                                                     painter = painterResource(id = R.drawable.play),
                                                     contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                                    tint = dynamicAccentInk,
                                                     modifier = Modifier.size(14.dp),
                                                 )
                                             }
@@ -554,14 +554,14 @@ fun LibraryMixScreen(
                                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
-                                            color = MaterialTheme.colorScheme.onBackground,
+                                            color = glassSurfaceColors.onSurface,
                                         )
                                         Text(
                                             text = "${playlist.songCount} ${stringResource(R.string.tracks_label)}",
                                             style = MaterialTheme.typography.bodySmall,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
-                                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                                            color = glassSurfaceColors.onSurfaceMuted,
                                         )
                                     }
                                 }
@@ -573,6 +573,8 @@ fun LibraryMixScreen(
                                 ) { playlist ->
                                     SpotifyPlaylistCompactCard(
                                         playlist = playlist,
+                                        accentColor = dynamicAccent,
+                                        accentInk = dynamicAccentInk,
                                         onClick = {
                                             navController.navigate("spotify_playlist/${playlist.id}")
                                         },
@@ -584,10 +586,13 @@ fun LibraryMixScreen(
                                     Column(
                                         modifier =
                                             Modifier
-                                                .width(130.dp)
-                                                .height(168.dp)
-                                                .clip(RoundedCornerShape(32.dp))
-                                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                                                .width(136.dp)
+                                                .height(174.dp)
+                                                .clip(RoundedCornerShape(24.dp))
+                                                .frostSoulGlass(
+                                                    shape = RoundedCornerShape(24.dp),
+                                                    tint = dynamicAccent,
+                                                )
                                                 .clickable {
                                                     onTabSelected(LibraryFilter.PLAYLISTS)
                                                 },
@@ -597,15 +602,16 @@ fun LibraryMixScreen(
                                         Box(
                                             modifier =
                                                 Modifier
-                                                    .size(56.dp)
+                                                    .size(50.dp)
                                                     .clip(CircleShape)
-                                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                                                    .background(dynamicAccent.copy(alpha = 0.18f))
+                                                    .border(1.dp, dynamicAccent.copy(alpha = 0.45f), CircleShape),
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Icon(
                                                 painter = painterResource(id = R.drawable.expand_more),
                                                 contentDescription = stringResource(R.string.more_playlists_desc),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                tint = dynamicAccent,
                                                 modifier = Modifier.size(24.dp),
                                             )
                                         }
@@ -613,7 +619,7 @@ fun LibraryMixScreen(
                                         Text(
                                             text = stringResource(R.string.more_label),
                                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                            color = MaterialTheme.colorScheme.onBackground,
+                                            color = glassSurfaceColors.onSurface,
                                         )
                                     }
                                 }
@@ -626,33 +632,12 @@ fun LibraryMixScreen(
                 if (artists.isNotEmpty()) {
                     item(key = "your_artists") {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 24.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.your_artists),
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                )
-                                Text(
-                                    text = stringResource(R.string.see_all),
-                                    style =
-                                        MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.primary,
-                                        ),
-                                    modifier =
-                                        Modifier
-                                            .clip(CircleShape)
-                                            .clickable { onTabSelected(LibraryFilter.ARTISTS) }
-                                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                                )
-                            }
+                            LibrarySectionHeader(
+                                title = stringResource(R.string.your_artists),
+                                accentColor = dynamicAccent,
+                                actionLabel = stringResource(R.string.see_all),
+                                onActionClick = { onTabSelected(LibraryFilter.ARTISTS) },
+                            )
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 24.dp),
                                 horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -664,7 +649,7 @@ fun LibraryMixScreen(
                                     Column(
                                         modifier =
                                             Modifier
-                                                .width(80.dp)
+                                                .width(84.dp)
                                                 .clickable {
                                                     navController.navigate("artist/${artist.id}")
                                                 },
@@ -676,8 +661,13 @@ fun LibraryMixScreen(
                                             contentScale = ContentScale.Crop,
                                             modifier =
                                                 Modifier
-                                                    .size(72.dp)
-                                                    .clip(CircleShape),
+                                                    .size(74.dp)
+                                                    .clip(CircleShape)
+                                                    .border(
+                                                        1.5.dp,
+                                                        glassSurfaceColors.outline.copy(alpha = 0.45f),
+                                                        CircleShape,
+                                                    ),
                                         )
                                         Spacer(modifier = Modifier.height(8.dp))
                                         Text(
@@ -686,7 +676,7 @@ fun LibraryMixScreen(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                            color = MaterialTheme.colorScheme.onBackground,
+                                            color = glassSurfaceColors.onSurface,
                                         )
                                     }
                                 }
@@ -696,7 +686,7 @@ fun LibraryMixScreen(
                                     Column(
                                         modifier =
                                             Modifier
-                                                .width(80.dp)
+                                                .width(84.dp)
                                                 .clickable {
                                                     onTabSelected(LibraryFilter.ARTISTS)
                                                 },
@@ -705,15 +695,18 @@ fun LibraryMixScreen(
                                         Box(
                                             modifier =
                                                 Modifier
-                                                    .size(72.dp)
+                                                    .size(74.dp)
                                                     .clip(CircleShape)
-                                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                                                    .frostSoulGlass(
+                                                        shape = CircleShape,
+                                                        tint = dynamicAccent,
+                                                    ),
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Icon(
                                                 painter = painterResource(id = R.drawable.add),
                                                 contentDescription = stringResource(R.string.more_label),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                tint = dynamicAccent,
                                                 modifier = Modifier.size(24.dp),
                                             )
                                         }
@@ -721,7 +714,7 @@ fun LibraryMixScreen(
                                         Text(
                                             text = stringResource(R.string.more_label),
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                            color = MaterialTheme.colorScheme.onBackground,
+                                            color = glassSurfaceColors.onSurface,
                                         )
                                     }
                                 }
@@ -743,8 +736,62 @@ fun LibraryMixScreen(
 }
 
 @Composable
+private fun LibrarySectionHeader(
+    title: String,
+    accentColor: Color,
+    actionLabel: String? = null,
+    onActionClick: (() -> Unit)? = null,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .width(3.dp)
+                        .height(16.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(accentColor),
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = FrostSoulTheme.colors.onSurface,
+            )
+        }
+        if (actionLabel != null && onActionClick != null) {
+            Text(
+                text = actionLabel,
+                style =
+                    MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        color = accentColor,
+                    ),
+                modifier =
+                    Modifier
+                        .clip(CircleShape)
+                        .frostSoulGlass(shape = CircleShape, tint = accentColor)
+                        .clickable(onClick = onActionClick)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
+
+@Composable
 private fun SpotifyPlaylistCompactCard(
     playlist: SpotifyPlaylist,
+    accentColor: Color,
+    accentInk: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -752,7 +799,7 @@ private fun SpotifyPlaylistCompactCard(
     val cardBgColor =
         rememberArtworkCardColor(
             thumbnailUrl = thumbnailUrl,
-            fallbackColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            fallbackColor = accentColor,
         )
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -765,23 +812,26 @@ private fun SpotifyPlaylistCompactCard(
     Column(
         modifier =
             modifier
-                .width(130.dp)
+                .width(136.dp)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
-                }.clip(RoundedCornerShape(32.dp))
-                .background(cardBgColor)
+                }.clip(RoundedCornerShape(24.dp))
+                .frostSoulTexturedGlass(
+                    shape = RoundedCornerShape(24.dp),
+                    tint = cardBgColor,
+                )
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,
                     onClick = onClick,
-                ).padding(12.dp),
+                ).padding(10.dp),
     ) {
         Box(
             modifier =
                 Modifier
-                    .size(106.dp)
-                    .clip(RoundedCornerShape(24.dp)),
+                    .size(116.dp)
+                    .clip(RoundedCornerShape(18.dp)),
         ) {
             AsyncImage(
                 model = thumbnailUrl,
@@ -796,13 +846,13 @@ private fun SpotifyPlaylistCompactCard(
                         .padding(6.dp)
                         .size(28.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
+                        .background(accentColor),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painter = painterResource(id = R.drawable.spotify_icon),
                     contentDescription = stringResource(R.string.spotify_account),
-                    tint = MaterialTheme.colorScheme.onPrimary,
+                    tint = accentInk,
                     modifier = Modifier.size(14.dp),
                 )
             }
@@ -813,14 +863,14 @@ private fun SpotifyPlaylistCompactCard(
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            color = MaterialTheme.colorScheme.onBackground,
+            color = FrostSoulTheme.colors.onSurface,
         )
         Text(
             text = "${playlist.tracks?.total ?: 0} ${stringResource(R.string.tracks_label)}",
             style = MaterialTheme.typography.bodySmall,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+            color = FrostSoulTheme.colors.onSurfaceMuted,
         )
     }
 }
@@ -933,23 +983,24 @@ private fun TopMixesEmptySection(
     onConfigureAi: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val dynamicAccent = rememberFrostSoulDynamicAccent()
+    val colors = FrostSoulTheme.colors
     Column(modifier = modifier.fillMaxWidth()) {
         TopMixesHeader(
             isRefreshing = isRefreshing,
             onRefresh = onRefresh,
             showRefresh = reason != LibraryTopMixEmptyReason.AI_NOT_CONFIGURED,
         )
-        Card(
+        Box(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp),
-            shape = RoundedCornerShape(32.dp),
-            colors =
-                CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ),
+                    .padding(horizontal = 24.dp)
+                    .clip(RoundedCornerShape(26.dp))
+                    .frostSoulTexturedGlass(
+                        shape = RoundedCornerShape(26.dp),
+                        tint = dynamicAccent,
+                    ),
         ) {
             Column(
                 modifier =
@@ -968,7 +1019,7 @@ private fun TopMixesEmptySection(
                             },
                         ),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = colors.onSurface,
                 )
                 Text(
                     text =
@@ -979,10 +1030,16 @@ private fun TopMixesEmptySection(
                             },
                         ),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.onSurfaceMuted,
                 )
                 if (reason == LibraryTopMixEmptyReason.AI_NOT_CONFIGURED) {
-                    Button(onClick = onConfigureAi) {
+                    Button(
+                        onClick = onConfigureAi,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = dynamicAccent,
+                            contentColor = if (dynamicAccent.luminance() > 0.5f) Color.Black else Color.White,
+                        ),
+                    ) {
                         Text(text = stringResource(R.string.library_top_mixes_configure_ai))
                     }
                 } else {
@@ -1004,6 +1061,7 @@ private fun TopMixesHeader(
     onRefresh: () -> Unit,
     showRefresh: Boolean,
 ) {
+    val dynamicAccent = rememberFrostSoulDynamicAccent()
     Row(
         modifier =
             Modifier
@@ -1012,11 +1070,24 @@ private fun TopMixesHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(
-            text = stringResource(R.string.top_mixes),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onBackground,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .width(3.dp)
+                        .height(16.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(dynamicAccent),
+            )
+            Text(
+                text = stringResource(R.string.top_mixes),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = FrostSoulTheme.colors.onSurface,
+            )
+        }
         if (showRefresh) {
             IconButton(
                 onClick = onRefresh,
@@ -1026,11 +1097,13 @@ private fun TopMixesHeader(
                     CircularProgressIndicator(
                         modifier = Modifier.size(20.dp),
                         strokeWidth = 2.dp,
+                        color = dynamicAccent,
                     )
                 } else {
                     Icon(
                         painter = painterResource(id = R.drawable.sync),
                         contentDescription = stringResource(R.string.library_top_mixes_refresh),
+                        tint = dynamicAccent,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -1045,6 +1118,11 @@ private fun LibraryTopMixCard(
     onPlay: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val dynamicAccent = rememberFrostSoulDynamicAccent()
+    val dynamicInk = remember(dynamicAccent) {
+        if (dynamicAccent.luminance() > 0.5f) Color.Black else Color.White
+    }
+    val colors = FrostSoulTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -1053,25 +1131,25 @@ private fun LibraryTopMixCard(
         label = "LibraryTopMixCardScale",
     )
 
-    Card(
+    Box(
         modifier =
             modifier
-                .width(180.dp)
-                .height(130.dp)
+                .width(196.dp)
+                .height(142.dp)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
-                }.clickable(
+                }
+                .clip(RoundedCornerShape(26.dp))
+                .frostSoulTexturedGlass(
+                    shape = RoundedCornerShape(26.dp),
+                    tint = dynamicAccent,
+                )
+                .clickable(
                     interactionSource = interactionSource,
                     indication = null,
                     onClick = onPlay,
                 ),
-        shape = RoundedCornerShape(32.dp),
-        colors =
-            CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            ),
     ) {
         Column(
             modifier =
@@ -1084,7 +1162,7 @@ private fun LibraryTopMixCard(
                 Text(
                     text = mix.title,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1094,7 +1172,7 @@ private fun LibraryTopMixCard(
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    color = colors.onSurfaceMuted,
                 )
             }
 
@@ -1110,9 +1188,9 @@ private fun LibraryTopMixCard(
                             Box(
                                 modifier =
                                     Modifier
-                                        .size(28.dp)
+                                        .size(30.dp)
                                         .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+                                        .background(dynamicAccent.copy(alpha = 0.22f)),
                             )
                         } else {
                             AsyncImage(
@@ -1121,9 +1199,10 @@ private fun LibraryTopMixCard(
                                 contentScale = ContentScale.Crop,
                                 modifier =
                                     Modifier
-                                        .size(28.dp)
+                                        .size(30.dp)
                                         .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+                                        .border(1.dp, colors.surfaceRaised, CircleShape)
+                                        .background(dynamicAccent.copy(alpha = 0.18f)),
                             )
                         }
                     }
@@ -1133,10 +1212,10 @@ private fun LibraryTopMixCard(
                     onClick = onPlay,
                     colors =
                         IconButtonDefaults.iconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            containerColor = dynamicAccent,
+                            contentColor = dynamicInk,
                         ),
-                    modifier = Modifier.size(48.dp),
+                    modifier = Modifier.size(44.dp),
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.play),
@@ -1233,23 +1312,50 @@ fun ShortcutCard(
 
     Box(
         modifier = modifier.graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(20.dp))
-            .frostSoulGlass(RoundedCornerShape(20.dp), tint = containerColor)
+            .clip(RoundedCornerShape(22.dp))
+            .frostSoulTexturedGlass(RoundedCornerShape(22.dp), tint = containerColor)
             .clickable(interactionSource = interactionSource, onClick = onClick)
-            .heightIn(min = 104.dp).padding(16.dp),
+            .heightIn(min = 108.dp).padding(14.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(iconRes), null, tint = iconColor, modifier = Modifier.size(22.dp))
-                Icon(painterResource(R.drawable.navigate_next), null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), modifier = Modifier.size(16.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(iconColor.copy(alpha = 0.16f))
+                        .border(0.8.dp, iconColor.copy(alpha = 0.35f), CircleShape),
+                ) {
+                    Icon(painterResource(iconRes), null, tint = iconColor, modifier = Modifier.size(20.dp))
+                }
+                Icon(
+                    painterResource(R.drawable.navigate_next),
+                    null,
+                    tint = FrostSoulTheme.colors.onSurfaceMuted.copy(alpha = 0.7f),
+                    modifier = Modifier.size(16.dp),
+                )
             }
             Column {
-                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(countText, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = FrostSoulTheme.colors.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    countText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = FrostSoulTheme.colors.onSurfaceMuted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

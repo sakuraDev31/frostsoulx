@@ -47,23 +47,10 @@ fun IntegrationScreen(navController: NavController) {
 
     var showListenBrainzTokenEditor = remember { mutableStateOf(false) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.integration)) },
-                navigationIcon = {
-                    IconButton(
-                        onClick = navController::navigateUp,
-                        onLongClick = navController::backToMain,
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.arrow_back),
-                            contentDescription = null,
-                        )
-                    }
-                },
-            )
-        },
+    FrostSoulSettingsScaffold(
+        title = stringResource(R.string.integration),
+        onBack = navController::navigateUp,
+        onLongBack = navController::backToMain,
     ) { innerPadding ->
         val topPadding = innerPadding.calculateTopPadding()
 

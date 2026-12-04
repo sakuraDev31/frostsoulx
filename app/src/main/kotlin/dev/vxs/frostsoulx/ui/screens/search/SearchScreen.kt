@@ -93,7 +93,9 @@ import dev.vxs.frostsoulx.search.SearchDiscoveryUiModel
 import dev.vxs.frostsoulx.ui.component.LocalMenuState
 import dev.vxs.frostsoulx.ui.frostsoul.FSIcon as FrostSoulIcon
 import dev.vxs.frostsoulx.ui.frostsoul.FSText as FrostSoulText
+import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTabItem
 import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTheme
+import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulUnderlineTabBar
 import dev.vxs.frostsoulx.ui.frostsoul.SearchTheme
 import dev.vxs.frostsoulx.ui.component.NavigationTitle
 import dev.vxs.frostsoulx.ui.component.YouTubeGridItem
@@ -375,51 +377,32 @@ private fun SearchEntryField(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SearchDiscoveryTabs(
     selectedTab: SearchDiscoveryTab,
     onTabSelected: (SearchDiscoveryTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val tabs = remember { SearchDiscoveryTab.entries }
-    PrimaryTabRow(
-        selectedTabIndex = tabs.indexOf(selectedTab),
+    val tabs = listOf(
+        SearchDiscoveryTab.EXPLORE to FrostSoulTabItem(
+            label = stringResource(R.string.explore),
+            iconRes = R.drawable.explore_outlined,
+        ),
+        SearchDiscoveryTab.SUGGESTIONS to FrostSoulTabItem(
+            label = stringResource(R.string.suggestions),
+            iconRes = R.drawable.auto_awesome,
+        ),
+    )
+    val selectedIndex = tabs.indexOfFirst { it.first == selectedTab }.coerceAtLeast(0)
+    FrostSoulUnderlineTabBar(
+        tabs = tabs.map { it.second },
+        selectedIndex = selectedIndex,
+        onSelected = { index ->
+            tabs.getOrNull(index)?.first?.let(onTabSelected)
+        },
+        showBottomDivider = true,
         modifier = modifier,
-        containerColor = Color.Transparent,
-    ) {
-        tabs.forEach { tab ->
-            Tab(
-                selected = selectedTab == tab,
-                onClick = { onTabSelected(tab) },
-                icon = {
-                    Icon(
-                        painter =
-                            painterResource(
-                                when (tab) {
-                                    SearchDiscoveryTab.EXPLORE -> R.drawable.explore_outlined
-                                    SearchDiscoveryTab.SUGGESTIONS -> R.drawable.auto_awesome
-                                },
-                            ),
-                        contentDescription = null,
-                    )
-                },
-                text = {
-                    Text(
-                        text =
-                            stringResource(
-                                when (tab) {
-                                    SearchDiscoveryTab.EXPLORE -> R.string.explore
-                                    SearchDiscoveryTab.SUGGESTIONS -> R.string.suggestions
-                                },
-                            ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-            )
-        }
-    }
+    )
 }
 
 @Composable

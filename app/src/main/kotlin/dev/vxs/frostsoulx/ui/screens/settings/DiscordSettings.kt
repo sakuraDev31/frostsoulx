@@ -374,69 +374,39 @@ fun DiscordSettings(navController: NavController) {
         ArtworkStorage.removeBySongId(context, song?.song?.id ?: return@LaunchedEffect)
     }
 
-    Scaffold(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            LargeFlexibleTopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.discord_integration),
-                        fontWeight = FontWeight.Bold,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = navController::navigateUp,
-                        onLongClick = navController::backToMain,
-                    ) {
+    FrostSoulSettingsScaffold(
+        title = stringResource(R.string.discord_integration),
+        onBack = navController::navigateUp,
+        onLongBack = navController::backToMain,
+        snackbarHostState = snackbarHostState,
+        trailingContent = {
+            var threeDotMenuExpanded by remember { mutableStateOf(false) }
+
+            IconButton(onClick = { threeDotMenuExpanded = true }) {
+                Icon(
+                    painter = painterResource(R.drawable.more_vert),
+                    contentDescription = null,
+                )
+            }
+
+            DropdownMenu(
+                expanded = threeDotMenuExpanded,
+                onDismissRequest = { threeDotMenuExpanded = false },
+            ) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.experiment_settings)) },
+                    onClick = {
+                        threeDotMenuExpanded = false
+                        navController.navigate("settings/discord/experimental")
+                    },
+                    leadingIcon = {
                         Icon(
-                            painter = painterResource(R.drawable.arrow_back),
+                            painter = painterResource(R.drawable.experiment),
                             contentDescription = null,
                         )
-                    }
-                },
-                actions = {
-                    var threeDotMenuExpanded by remember { mutableStateOf(false) }
-
-                    IconButton(onClick = { threeDotMenuExpanded = true }) {
-                        Icon(
-                            painter = painterResource(R.drawable.more_vert),
-                            contentDescription = null,
-                        )
-                    }
-
-                    DropdownMenu(
-                        expanded = threeDotMenuExpanded,
-                        onDismissRequest = { threeDotMenuExpanded = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.experiment_settings)) },
-                            onClick = {
-                                threeDotMenuExpanded = false
-                                navController.navigate("settings/discord/experimental")
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    painter = painterResource(R.drawable.experiment),
-                                    contentDescription = null,
-                                )
-                            },
-                        )
-                    }
-                },
-                colors =
-                    TopAppBarDefaults.largeTopAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    ),
-                scrollBehavior = scrollBehavior,
-            )
+                    },
+                )
+            }
         },
     ) { innerPadding ->
         LazyColumn(

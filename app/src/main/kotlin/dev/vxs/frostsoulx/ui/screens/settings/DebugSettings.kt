@@ -107,27 +107,10 @@ fun DebugSettings(navController: NavController) {
 
     val playerConnection = LocalPlayerConnection.current
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = stringResource(R.string.experiment_settings),
-                            style = MaterialTheme.typography.titleLarge,
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = navController::navigateUp,
-                        onLongClick = navController::backToMain,
-                    ) {
-                        Icon(painterResource(R.drawable.arrow_back), contentDescription = null)
-                    }
-                },
-            )
-        },
+    FrostSoulSettingsScaffold(
+        title = stringResource(R.string.experiment_settings),
+        onBack = navController::navigateUp,
+        onLongBack = navController::backToMain,
     ) { innerPadding: PaddingValues ->
         Column(
             modifier =

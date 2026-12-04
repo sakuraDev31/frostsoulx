@@ -159,19 +159,19 @@ fun AiIntegrationSettings(
         )
     }
 
-    Column(
-        Modifier
-            .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = SettingsDimensions.ScreenBottomPadding),
-    ) {
-        Spacer(
-            Modifier.windowInsetsPadding(
-                LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top),
-            ),
-        )
-
-        PreferenceGroup(title = stringResource(R.string.ai_provider_settings)) {
+    FrostSoulSettingsScaffold(
+        title = stringResource(R.string.ai_integration),
+        onBack = navController::navigateUp,
+        onLongBack = navController::backToMain,
+    ) { innerPadding ->
+        Column(
+            Modifier
+                .padding(top = innerPadding.calculateTopPadding())
+                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = SettingsDimensions.ScreenBottomPadding),
+        ) {
+            PreferenceGroup(title = stringResource(R.string.ai_provider_settings)) {
             item {
                 ListPreference(
                     title = { Text(stringResource(R.string.ai_provider)) },
@@ -341,22 +341,8 @@ fun AiIntegrationSettings(
                 )
             }
         }
+        }
     }
-
-    TopAppBar(
-        title = { Text(stringResource(R.string.ai_integration)) },
-        navigationIcon = {
-            IconButton(
-                onClick = navController::navigateUp,
-                onLongClick = navController::backToMain,
-            ) {
-                Icon(
-                    painterResource(R.drawable.arrow_back),
-                    contentDescription = stringResource(R.string.back_button_desc),
-                )
-            }
-        },
-    )
 }
 
 @Composable

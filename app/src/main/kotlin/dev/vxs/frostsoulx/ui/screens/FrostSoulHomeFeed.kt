@@ -101,7 +101,9 @@ import dev.vxs.frostsoulx.ui.frostsoul.FSIcon
 import dev.vxs.frostsoulx.ui.frostsoul.FSLoading
 import dev.vxs.frostsoulx.ui.frostsoul.FSSectionHeader
 import dev.vxs.frostsoulx.ui.frostsoul.FSText
+import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTabItem
 import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTheme
+import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulUnderlineTabBar
 import kotlinx.coroutines.CoroutineScope
 import java.util.Calendar
 
@@ -1739,78 +1741,17 @@ private fun FrostSoulHomeTabs(
 ) {
     if (chips.isEmpty()) return
 
-    val playerConnection = LocalPlayerConnection.current
-    val mediaMetadata by (playerConnection?.mediaMetadata ?: MutableStateFlow(null)).collectAsState()
-    val artworkPalette = rememberFrostSoulPalette(mediaMetadata?.thumbnailUrl)
-    val rawDynamicAccent = artworkPalette.artworkPrimary.takeIf { it != Color.White && it != Color.Transparent }
-        ?: MaterialTheme.colorScheme.primary
-
-    val backgroundColor = FrostSoulTheme.colors.background
-    val guardedAccent = remember(rawDynamicAccent, backgroundColor) {
-        ContrastGuard.ensureGraphicContrast(rawDynamicAccent, backgroundColor)
-    }
-
-    val dynamicAccent by animateColorAsState(
-        targetValue = guardedAccent,
-        animationSpec = tween(400),
-        label = "home_tabs_dynamic_accent",
-    )
-
-    val labels = listOf(stringResource(R.string.home_for_you)) + chips.map { it.title }
+    val tabs = listOf(FrostSoulTabItem(label = stringResource(R.string.home_for_you))) +
+        chips.map { FrostSoulTabItem(label = it.title) }
     val selectedIndex = selectedChip?.endpoint?.let { endpoint ->
         chips.indexOfFirst { it.endpoint == endpoint } + 1
     } ?: 0
-    val labelWidths = remember { mutableStateMapOf<Int, Int>() }
-    val density = LocalDensity.current
 
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(24.dp),
-        verticalAlignment = Alignment.Bottom,
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = FrostSoulTheme.spacing.page)
-            .heightIn(min = 52.dp),
-    ) {
-        labels.forEachIndexed { index, label ->
-            val selected = index == selectedIndex
-            val underlineWidth = labelWidths[index]?.let { with(density) { it.toDp() } } ?: 0.dp
-            val animatedUnderlineWidth by animateDpAsState(
-                targetValue = if (selected) underlineWidth else 0.dp,
-                animationSpec = spring(
-                    dampingRatio = 0.72f,
-                    stiffness = Spring.StiffnessMedium,
-                ),
-                label = "home_mood_underline",
-            )
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .clickable { onChipSelected(chips.getOrNull(index - 1)) }
-                    .padding(top = 8.dp),
-            ) {
-                Text(
-                    text = label,
-                    color = if (selected) dynamicAccent else FrostSoulTheme.colors.onSurfaceMuted,
-                    style = FrostSoulTheme.typography.body.copy(
-                        fontSize = 16.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    onTextLayout = { result -> labelWidths[index] = result.size.width },
-                )
-                Box(
-                    modifier = Modifier
-                        .padding(top = 8.dp)
-                        .width(animatedUnderlineWidth)
-                        .height(2.5.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(dynamicAccent),
-                )
-            }
-        }
-    }
+    FrostSoulUnderlineTabBar(
+        tabs = tabs,
+        selectedIndex = selectedIndex,
+        onSelected = { index -> onChipSelected(chips.getOrNull(index - 1)) },
+    )
 }
 
 // =======================================================================

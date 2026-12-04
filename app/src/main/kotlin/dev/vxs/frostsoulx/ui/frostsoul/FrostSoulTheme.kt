@@ -7,6 +7,7 @@
 
 package dev.vxs.frostsoulx.ui.frostsoul
 
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -17,29 +18,41 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.ColorUtils
+import dev.vxs.frostsoulx.LocalPlayerConnection
 import dev.vxs.frostsoulx.constants.GlassGrainIntensityKey
 import dev.vxs.frostsoulx.models.MediaMetadata
 import dev.vxs.frostsoulx.ui.player.frostsoul.rememberFrostSoulPalette
+import dev.vxs.frostsoulx.ui.screens.settings.spatial.ContrastGuard
 import dev.vxs.frostsoulx.utils.rememberPreference
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 @Immutable
@@ -537,21 +550,114 @@ data class DynamicGlassTint(
     val secondary: Color,
 )
 
+private fun shiftHueAndTone(
+    color: Color,
+    hueDelta: Float,
+    saturationBoost: Float = 0.08f,
+    lightnessClamp: ClosedFloatingPointRange<Float> = 0.34f..0.72f,
+): Color {
+    val hsl = FloatArray(3)
+    ColorUtils.colorToHSL(color.toArgb(), hsl)
+    hsl[0] = ((hsl[0] + hueDelta) % 360f + 360f) % 360f
+    // If the seed color is nearly neutral, keep a refined cool-blue tint instead of harsh neon.
+    if (hsl[1] < 0.08f) {
+        hsl[0] = ((215f + hueDelta) % 360f + 360f) % 360f
+        hsl[1] = 0.42f
+    } else {
+        hsl[1] = (hsl[1] + saturationBoost).coerceIn(0.28f, 0.84f)
+    }
+    hsl[2] = hsl[2].coerceIn(lightnessClamp.start, lightnessClamp.endInclusive)
+    return Color(ColorUtils.HSLToColor(hsl))
+}
+
+private fun isColorfulAccent(color: Color): Boolean {
+    if (color == Color.White || color == Color.Black || color == Color.Transparent || color == Color(0xFF242424)) {
+        return false
+    }
+    val hsl = FloatArray(3)
+    ColorUtils.colorToHSL(color.toArgb(), hsl)
+    return hsl[1] >= 0.12f
+}
+
+@Composable
+fun rememberMaterialSystemTint(): DynamicGlassTint {
+    val context = LocalContext.current
+    val isLight = FrostSoulTheme.colors.background.luminance() > 0.5f
+    val fallbackAccent = FrostSoulTheme.colors.accent
+    val schemePrimary = MaterialTheme.colorScheme.primary
+    val schemeTertiary = MaterialTheme.colorScheme.tertiary
+    val schemeSecondary = MaterialTheme.colorScheme.secondary
+
+    return remember(context, isLight, fallbackAccent, schemePrimary, schemeTertiary, schemeSecondary) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val dynamicScheme = if (isLight) dynamicLightColorScheme(context) else dynamicDarkColorScheme(context)
+            DynamicGlassTint(
+                primary = dynamicScheme.primary,
+                tertiary = dynamicScheme.tertiary,
+                secondary = dynamicScheme.secondary,
+            )
+        } else {
+            val seed = listOf(schemePrimary, fallbackAccent).firstOrNull(::isColorfulAccent)
+                ?: Color(0xFF4F8DFF)
+            val tertiary = schemeTertiary.takeIf(::isColorfulAccent)
+                ?: shiftHueAndTone(seed, hueDelta = 38f)
+            val secondary = schemeSecondary.takeIf(::isColorfulAccent)
+                ?: shiftHueAndTone(seed, hueDelta = -32f, saturationBoost = 0.04f)
+            DynamicGlassTint(
+                primary = seed,
+                tertiary = tertiary,
+                secondary = secondary,
+            )
+        }
+    }
+}
+
+@Composable
+fun rememberFrostSoulDynamicAccent(
+    mediaMetadata: MediaMetadata? = null,
+): Color {
+    val playerConnection = LocalPlayerConnection.current
+    val liveMetadata by (playerConnection?.mediaMetadata ?: remember { MutableStateFlow(null) }).collectAsState()
+    val effectiveMetadata = mediaMetadata ?: liveMetadata
+    val artworkPalette = rememberFrostSoulPalette(effectiveMetadata?.thumbnailUrl)
+    val systemTint = rememberMaterialSystemTint()
+    val backgroundColor = FrostSoulTheme.colors.background
+
+    val rawAccent = artworkPalette.artworkPrimary.takeIf(::isColorfulAccent)
+        ?: systemTint.primary
+
+    val guardedAccent = remember(rawAccent, backgroundColor) {
+        ContrastGuard.ensureGraphicContrast(rawAccent, backgroundColor)
+    }
+
+    val animatedAccent by animateColorAsState(
+        targetValue = guardedAccent,
+        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        label = "FrostSoulDynamicAccent",
+    )
+    return animatedAccent
+}
+
 @Composable
 fun rememberDynamicGlassTint(
     mediaMetadata: MediaMetadata?,
 ): DynamicGlassTint {
     val artworkPalette = rememberFrostSoulPalette(mediaMetadata?.thumbnailUrl)
-    val colorScheme = MaterialTheme.colorScheme
+    val systemTint = rememberMaterialSystemTint()
 
-    val rawPrimary = artworkPalette.artworkPrimary.takeIf { it != Color.White && it != Color.Transparent }
-        ?: colorScheme.primary
-    val rawSecondary = artworkPalette.artworkSecondary.takeIf {
-        it != Color.White && it != Color.Transparent && it != Color(0xFF242424)
-    } ?: colorScheme.secondary
-    val rawTertiary = artworkPalette.artworkSecondary.takeIf {
-        it != Color.White && it != Color.Transparent && it != Color(0xFF242424)
-    } ?: colorScheme.tertiary
+    val artworkPrimary = artworkPalette.artworkPrimary.takeIf(::isColorfulAccent)
+    val artworkSecondary = artworkPalette.artworkSecondary.takeIf(::isColorfulAccent)
+
+    val rawPrimary = artworkPrimary ?: systemTint.primary
+    val rawTertiary =
+        artworkSecondary?.takeIf { it != rawPrimary }
+            ?: if (artworkPrimary != null) shiftHueAndTone(artworkPrimary, hueDelta = 42f) else systemTint.tertiary
+    val rawSecondary =
+        if (artworkPrimary != null) {
+            shiftHueAndTone(artworkPrimary, hueDelta = -34f, saturationBoost = 0.04f)
+        } else {
+            systemTint.secondary
+        }
 
     val animatedPrimary by animateColorAsState(
         targetValue = rawPrimary,
@@ -589,6 +695,12 @@ fun Modifier.frostSoulMaterialGlassBackground(
         return this.frostSoulCalmScreenBackground()
     }
     val base = FrostSoulTheme.colors.background
+    val systemTint = rememberMaterialSystemTint()
+    val effectivePrimary = tintPrimary.takeIf(::isColorfulAccent) ?: systemTint.primary
+    val effectiveTertiary = tintTertiary.takeIf(::isColorfulAccent)
+        ?: shiftHueAndTone(effectivePrimary, hueDelta = 40f)
+    val effectiveSecondary = tintSecondary.takeIf(::isColorfulAccent)
+        ?: shiftHueAndTone(effectivePrimary, hueDelta = -34f)
     val isLight = base.luminance() > 0.5f
     val (grainIntensity) = rememberPreference(GlassGrainIntensityKey, defaultValue = 0.35f)
 
@@ -596,99 +708,185 @@ fun Modifier.frostSoulMaterialGlassBackground(
         val w = size.width
         val h = size.height
         val maxDim = size.maxDimension
+        val patternFocal = Offset(w * 0.86f, h * 0.10f)
+        val secondaryFocal = Offset(w * 0.14f, h * 0.62f)
+        val dotStep = 26.dp.toPx().coerceAtLeast(16f)
+        val arcStrokeThin = 0.9.dp.toPx()
+        val arcStrokeMedium = 1.25.dp.toPx()
+        val patternTone = lerp(effectivePrimary, if (isLight) Color.Black else Color.White, if (isLight) 0.25f else 0.35f)
+        val secondaryPatternTone = lerp(effectiveTertiary, if (isLight) Color.Black else Color.White, if (isLight) 0.20f else 0.30f)
 
         // 1. Top-right ambient Material 3 dynamic primary radial aura
         val primaryGlow = Brush.radialGradient(
             colors = if (isLight) {
                 listOf(
-                    tintPrimary.copy(alpha = 0.22f),
-                    tintPrimary.copy(alpha = 0.08f),
+                    effectivePrimary.copy(alpha = 0.24f),
+                    effectivePrimary.copy(alpha = 0.09f),
                     Color.Transparent,
                 )
             } else {
                 listOf(
-                    tintPrimary.copy(alpha = 0.32f),
-                    tintPrimary.copy(alpha = 0.12f),
+                    effectivePrimary.copy(alpha = 0.34f),
+                    effectivePrimary.copy(alpha = 0.13f),
                     Color.Transparent,
                 )
             },
-            center = Offset(w * 0.82f, h * 0.12f),
-            radius = maxDim * 0.85f,
+            center = Offset(w * 0.84f, h * 0.11f),
+            radius = maxDim * 0.86f,
         )
 
         // 2. Mid-left ambient Material 3 dynamic tertiary radial aura
         val tertiaryGlow = Brush.radialGradient(
             colors = if (isLight) {
                 listOf(
-                    tintTertiary.copy(alpha = 0.18f),
-                    tintTertiary.copy(alpha = 0.06f),
+                    effectiveTertiary.copy(alpha = 0.20f),
+                    effectiveTertiary.copy(alpha = 0.07f),
                     Color.Transparent,
                 )
             } else {
                 listOf(
-                    tintTertiary.copy(alpha = 0.24f),
-                    tintTertiary.copy(alpha = 0.08f),
+                    effectiveTertiary.copy(alpha = 0.26f),
+                    effectiveTertiary.copy(alpha = 0.09f),
                     Color.Transparent,
                 )
             },
-            center = Offset(w * 0.12f, h * 0.52f),
-            radius = maxDim * 0.75f,
+            center = Offset(w * 0.10f, h * 0.54f),
+            radius = maxDim * 0.78f,
         )
 
-        // 3. Lower ambient soft wash
+        // 3. Lower ambient split-complement wash
         val lowerGlow = Brush.radialGradient(
             colors = if (isLight) {
                 listOf(
-                    tintSecondary.copy(alpha = 0.12f),
+                    effectiveSecondary.copy(alpha = 0.15f),
                     Color.Transparent,
                 )
             } else {
                 listOf(
-                    tintSecondary.copy(alpha = 0.16f),
+                    effectiveSecondary.copy(alpha = 0.19f),
                     Color.Transparent,
                 )
             },
-            center = Offset(w * 0.70f, h * 0.88f),
-            radius = maxDim * 0.65f,
+            center = Offset(w * 0.74f, h * 0.89f),
+            radius = maxDim * 0.68f,
         )
 
-        // 4. Frosted glass translucent veil (ArchiveTune glass tone)
+        // 4. Seamless diagonal prism wash blending the 3 Material hues across the canvas
+        val prismMixBrush = Brush.linearGradient(
+            colors = listOf(
+                effectivePrimary.copy(alpha = if (isLight) 0.08f else 0.11f),
+                effectiveTertiary.copy(alpha = if (isLight) 0.05f else 0.065f),
+                effectiveSecondary.copy(alpha = if (isLight) 0.04f else 0.07f),
+                Color.Transparent,
+            ),
+            start = Offset(w, 0f),
+            end = Offset(0f, h),
+        )
+
+        // 5. Architectural Material orbital arc stroke brush
+        val orbitalArcBrush = Brush.radialGradient(
+            colors = listOf(
+                patternTone.copy(alpha = if (isLight) 0.12f else 0.14f),
+                secondaryPatternTone.copy(alpha = if (isLight) 0.06f else 0.07f),
+                Color.Transparent,
+            ),
+            center = patternFocal,
+            radius = maxDim * 0.78f,
+        )
+        val counterArcBrush = Brush.radialGradient(
+            colors = listOf(
+                secondaryPatternTone.copy(alpha = if (isLight) 0.09f else 0.10f),
+                Color.Transparent,
+            ),
+            center = secondaryFocal,
+            radius = maxDim * 0.58f,
+        )
+
+        // 6. Frosted glass translucent veil & specular beam
         val glassVeil = Brush.verticalGradient(
             colors = if (isLight) {
                 listOf(
-                    Color.White.copy(alpha = 0.52f),
-                    Color.White.copy(alpha = 0.38f),
                     Color.White.copy(alpha = 0.50f),
+                    Color.White.copy(alpha = 0.36f),
+                    Color.White.copy(alpha = 0.48f),
                 )
             } else {
                 listOf(
-                    Color.White.copy(alpha = 0.035f),
+                    Color.White.copy(alpha = 0.032f),
                     Color.Transparent,
-                    Color.Black.copy(alpha = 0.25f),
+                    Color.Black.copy(alpha = 0.24f),
                 )
             },
         )
-
-        // 5. Specular refraction diagonal sheen (ArchiveTune glass lighting)
         val glassSheen = Brush.linearGradient(
             colors = listOf(
-                Color.White.copy(alpha = if (isLight) 0.18f else 0.045f),
+                Color.White.copy(alpha = if (isLight) 0.20f else 0.052f),
                 Color.Transparent,
+                effectivePrimary.copy(alpha = if (isLight) 0.04f else 0.025f),
                 Color.White.copy(alpha = if (isLight) 0.10f else 0.020f),
             ),
             start = Offset.Zero,
             end = Offset(w, h),
         )
 
-        // 6. Micro-grain for authentic frosted glass texture
+        // 7. Micro-grain for authentic frosted glass texture
         val noiseCount = (24f + grainIntensity.coerceIn(0f, 1f) * 60f).roundToInt()
         val noiseAlpha = if (isLight) 0.018f else 0.028f
 
         onDrawWithContent {
-            // Draw ambient dynamic material auras
+            // Draw ambient multi-stop dynamic Material auras & prism blend
             drawRect(brush = primaryGlow)
             drawRect(brush = tertiaryGlow)
             drawRect(brush = lowerGlow)
+            drawRect(brush = prismMixBrush)
+
+            // Draw subtle Material orbital rings anchored cleanly behind chrome
+            val ringRadii = floatArrayOf(maxDim * 0.18f, maxDim * 0.28f, maxDim * 0.40f, maxDim * 0.54f)
+            ringRadii.forEachIndexed { idx, radius ->
+                drawCircle(
+                    brush = orbitalArcBrush,
+                    radius = radius,
+                    center = patternFocal,
+                    style = Stroke(width = if (idx % 2 == 0) arcStrokeMedium else arcStrokeThin),
+                )
+            }
+            val counterRadii = floatArrayOf(maxDim * 0.22f, maxDim * 0.34f)
+            counterRadii.forEach { radius ->
+                drawCircle(
+                    brush = counterArcBrush,
+                    radius = radius,
+                    center = secondaryFocal,
+                    style = Stroke(width = arcStrokeThin),
+                )
+            }
+
+            // Draw subtle Material micro-dot lattice concentrated softly around focal glows
+            val dotRadius = 0.95.dp.toPx()
+            val maxDotReach = maxDim * 0.62f
+            val cols = (w / dotStep).toInt().coerceAtMost(24)
+            val rows = (h / dotStep).toInt().coerceAtMost(42)
+            for (row in 1 until rows) {
+                val y = row * dotStep
+                val stagger = if (row % 2 == 0) 0f else dotStep * 0.5f
+                for (col in 0..cols) {
+                    val x = col * dotStep + stagger
+                    if (x > w) continue
+                    val distPrimary = hypot(x - patternFocal.x, y - patternFocal.y)
+                    val distSecondary = hypot(x - secondaryFocal.x, y - secondaryFocal.y)
+                    val proximity = maxOf(
+                        (1f - (distPrimary / maxDotReach)).coerceIn(0f, 1f),
+                        (1f - (distSecondary / (maxDotReach * 0.85f))).coerceIn(0f, 1f) * 0.85f,
+                    )
+                    if (proximity > 0.08f) {
+                        val dotAlpha = proximity * proximity * (if (isLight) 0.11f else 0.13f)
+                        drawCircle(
+                            color = patternTone.copy(alpha = dotAlpha),
+                            radius = dotRadius * (0.7f + proximity * 0.5f),
+                            center = Offset(x, y),
+                        )
+                    }
+                }
+            }
 
             // Draw frosted glass veil and refraction sheen
             drawRect(brush = glassVeil)

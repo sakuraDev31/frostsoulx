@@ -287,32 +287,11 @@ fun StorageSettings(
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.storage)) },
-                navigationIcon = {
-                    IconButton(
-                        onClick = navController::navigateUp,
-                        onLongClick = navController::backToMain,
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.arrow_back),
-                            contentDescription = null,
-                        )
-                    }
-                },
-            )
-        },
-        snackbarHost = {
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier =
-                    Modifier
-                        .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom))
-                        .padding(16.dp),
-            )
-        },
+    FrostSoulSettingsScaffold(
+        title = stringResource(R.string.storage),
+        onBack = navController::navigateUp,
+        onLongBack = navController::backToMain,
+        snackbarHostState = snackbarHostState,
     ) { innerPadding ->
         val topPadding = innerPadding.calculateTopPadding()
 

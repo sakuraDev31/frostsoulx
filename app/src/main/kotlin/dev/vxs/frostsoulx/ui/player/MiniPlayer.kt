@@ -123,7 +123,7 @@ fun MiniPlayer(
             height = MiniPlayerHeight,
             artworkSize = 46.dp,
             peeked = false,
-            shape = RoundedCornerShape(32.dp),
+            shape = RoundedCornerShape(28.dp),
             interactionSource = interactionSource,
             onCardClick = {
                 onPeekChanged(false)

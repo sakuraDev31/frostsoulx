@@ -162,24 +162,11 @@ fun PrivacySettings(navController: NavController) {
         )
     }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.settings_behavior_title)) },
-                navigationIcon = {
-                    IconButton(
-                        onClick = navController::navigateUp,
-                        onLongClick = navController::backToMain,
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.arrow_back),
-                            contentDescription = null,
-                        )
-                    }
-                },
-            )
-        },
+    FrostSoulSettingsScaffold(
+        title = stringResource(R.string.settings_behavior_title),
+        onBack = navController::navigateUp,
+        onLongBack = navController::backToMain,
+        snackbarHostState = snackbarHostState,
     ) { innerPadding ->
         val topPadding = innerPadding.calculateTopPadding()
 

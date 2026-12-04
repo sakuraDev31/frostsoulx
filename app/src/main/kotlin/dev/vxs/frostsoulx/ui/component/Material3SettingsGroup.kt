@@ -8,8 +8,10 @@
 package dev.vxs.frostsoulx.ui.component
 
 import androidx.compose.ui.graphics.Color
-import dev.vxs.frostsoulx.ui.frostsoul.frostSoulGlass
+import dev.vxs.frostsoulx.ui.frostsoul.frostSoulTexturedGlass
+import dev.vxs.frostsoulx.ui.frostsoul.rememberFrostSoulDynamicAccent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
@@ -33,18 +35,33 @@ fun Material3SettingsGroup(
     title: String? = null,
     items: List<Material3SettingsItem>,
 ) {
+    val dynamicAccent = rememberFrostSoulDynamicAccent()
     Column(
         modifier = Modifier.fillMaxWidth(),
     ) {
         // Section title
         title?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Medium,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(start = 16.dp, bottom = 8.dp, top = 8.dp),
-            )
+            ) {
+                Box(
+                    modifier =
+                        Modifier
+                            .width(3.dp)
+                            .height(12.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(dynamicAccent),
+                )
+                Text(
+                    text = it.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = dynamicAccent,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = MaterialTheme.typography.labelSmall.letterSpacing * 1.15f,
+                )
+            }
         }
 
         // Settings card
@@ -53,7 +70,7 @@ fun Material3SettingsGroup(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(24.dp))
-                    .frostSoulGlass(RoundedCornerShape(24.dp)),
+                    .frostSoulTexturedGlass(RoundedCornerShape(24.dp), tint = dynamicAccent),
             shape = RoundedCornerShape(24.dp),
             colors =
                 CardDefaults.cardColors(
@@ -66,6 +83,7 @@ fun Material3SettingsGroup(
                 items.forEachIndexed { index, item ->
                     Material3SettingsItemRow(
                         item = item,
+                        accent = dynamicAccent,
                         showDivider = index < items.size - 1,
                     )
                 }
@@ -80,6 +98,7 @@ fun Material3SettingsGroup(
 @Composable
 private fun Material3SettingsItemRow(
     item: Material3SettingsItem,
+    accent: Color,
     showDivider: Boolean,
 ) {
     Column {
@@ -103,10 +122,11 @@ private fun Material3SettingsItemRow(
                             .size(40.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(
-                                MaterialTheme.colorScheme.primary.copy(
-                                    alpha = if (item.isHighlighted) 0.15f else 0.1f,
+                                accent.copy(
+                                    alpha = if (item.isHighlighted) 0.18f else 0.13f,
                                 ),
-                            ),
+                            )
+                            .border(0.8.dp, accent.copy(alpha = 0.34f), RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (item.showBadge) {
@@ -122,11 +142,11 @@ private fun Material3SettingsItemRow(
                                 contentDescription = null,
                                 tint =
                                     if (item.isHighlighted) {
-                                        MaterialTheme.colorScheme.primary
+                                        accent
                                     } else {
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)
+                                        accent.copy(alpha = 0.92f)
                                     },
-                                modifier = Modifier.size(24.dp),
+                                modifier = Modifier.size(22.dp),
                             )
                         }
                     } else {
@@ -135,11 +155,11 @@ private fun Material3SettingsItemRow(
                             contentDescription = null,
                             tint =
                                 if (item.isHighlighted) {
-                                    MaterialTheme.colorScheme.primary
+                                    accent
                                 } else {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)
+                                    accent.copy(alpha = 0.92f)
                                 },
-                            modifier = Modifier.size(24.dp),
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }

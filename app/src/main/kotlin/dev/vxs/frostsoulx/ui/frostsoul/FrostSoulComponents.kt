@@ -11,10 +11,13 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.InfiniteTransition
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -28,6 +31,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -53,11 +58,17 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.animation.animateColorAsState
@@ -78,6 +89,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -455,39 +467,56 @@ fun FSSectionHeader(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
+    val dynamicAccent = rememberFrostSoulDynamicAccent()
     Row(
         horizontalArrangement = Arrangement.spacedBy(FrostSoulTheme.spacing.medium),
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier.fillMaxWidth().padding(horizontal = FrostSoulTheme.spacing.page),
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(FrostSoulTheme.spacing.micro)) {
-            eyebrow?.let {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.weight(1f),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(16.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(dynamicAccent),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(FrostSoulTheme.spacing.micro)) {
+                eyebrow?.let {
+                    FSText(
+                        text = it.uppercase(),
+                        color = dynamicAccent,
+                        style = FrostSoulTheme.typography.overline,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 FSText(
-                    text = it.uppercase(),
-                    color = FrostSoulTheme.colors.accent,
-                    style = FrostSoulTheme.typography.overline,
-                    maxLines = 1,
+                    text = title,
+                    color = FrostSoulTheme.colors.onSurface,
+                    style = FrostSoulTheme.typography.sectionTitle,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            FSText(
-                text = title,
-                color = FrostSoulTheme.colors.onSurface,
-                style = FrostSoulTheme.typography.sectionTitle,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
         if (actionLabel != null && onAction != null) {
             FSText(
                 text = actionLabel,
-                color = FrostSoulTheme.colors.accentBright,
-                style = FrostSoulTheme.typography.label,
-                modifier = Modifier.clip(FrostSoulTheme.shapes.pill).clickable(
-                    indication = null,
-                    interactionSource = remember { MutableInteractionSource() },
-                    onClick = onAction,
-                ).heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 14.dp),
+                color = dynamicAccent,
+                style = FrostSoulTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                modifier = Modifier
+                    .clip(FrostSoulTheme.shapes.pill)
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() },
+                        onClick = onAction,
+                    )
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
             )
         }
     }
@@ -623,22 +652,26 @@ fun FSNavigationBar(
     val colors = FrostSoulTheme.colors
     val (glassGrain) = rememberPreference(GlassGrainIntensityKey, defaultValue = 0.35f)
     val (glassBlurRadius) = rememberPreference(BlurRadiusKey, defaultValue = 32f)
-    val homeSelected = selectedRoute == "home"
 
-    // Material 3 & artwork derived colors for navigation bar chips
+    // Sync nav bar chrome cleanly to active song artwork or Android 12+ Material You dynamic color.
     val playerConnection = LocalPlayerConnection.current
-    val mediaMetadata by (playerConnection?.mediaMetadata ?: MutableStateFlow(null)).collectAsState()
-    val artworkPalette = rememberFrostSoulPalette(mediaMetadata?.thumbnailUrl)
-    val rawDynamicAccent = artworkPalette.artworkPrimary.takeIf { it != Color.White && it != Color.Transparent }
-        ?: MaterialTheme.colorScheme.primary
+    val mediaMetadata by (playerConnection?.mediaMetadata ?: remember { MutableStateFlow(null) }).collectAsState()
+    val dynamicTint = rememberDynamicGlassTint(mediaMetadata)
+    val baseDynamicAccent = rememberFrostSoulDynamicAccent(mediaMetadata)
 
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
+    val shape = RoundedCornerShape(29.dp)
+    val pillShape = RoundedCornerShape(23.dp)
     val isLight = !pureBlack && colors.background.luminance() > 0.5f
-    val navSurface = if (pureBlack) Color.Black else if (isLight) Color(0xFFF2F4F7) else Color.White
+    val navSurface = if (pureBlack) Color.Black else if (isLight) Color(0xFFF2F4F7) else colors.background
+    val glassSurfaceTint =
+        lerp(
+            if (pureBlack) Color.White else navSurface,
+            dynamicTint.primary,
+            if (pureBlack) 0.22f else if (isLight) 0.14f else 0.18f,
+        )
 
-    val selectedAccent = remember(rawDynamicAccent, navSurface, isLight, pureBlack) {
-        val targetSurface = if (pureBlack) Color.Black else navSurface
-        ContrastGuard.ensureGraphicContrast(rawDynamicAccent, targetSurface)
+    val selectedAccent = remember(baseDynamicAccent, navSurface) {
+        ContrastGuard.ensureGraphicContrast(baseDynamicAccent, navSurface)
     }
 
     val selectedTint by animateColorAsState(
@@ -648,11 +681,11 @@ fun FSNavigationBar(
     )
     val shadowModifier =
         Modifier.shadow(
-            elevation = if (isLight) 8.dp else 10.dp,
+            elevation = if (isLight) 10.dp else 12.dp,
             shape = shape,
             clip = false,
-            spotColor = Color.Black.copy(alpha = if (isLight) 0.11f else 0.32f),
-            ambientColor = Color.Black.copy(alpha = if (isLight) 0.06f else 0.16f),
+            spotColor = dynamicTint.primary.copy(alpha = if (isLight) 0.14f else 0.24f),
+            ambientColor = Color.Black.copy(alpha = if (isLight) 0.06f else 0.20f),
         )
     val displayItems =
         if (onMoreClick != null) {
@@ -666,58 +699,107 @@ fun FSNavigationBar(
             items
         }
     FrostSoulBackdropSurface(
-        modifier = modifier.then(shadowModifier).height(56.dp).frostSoulBackdropBorder(shape),
+        modifier = modifier
+            .then(shadowModifier)
+            .height(58.dp)
+            .frostSoulBackdropBorder(shape),
         shape = shape,
         grain = glassGrain,
         blurRadius = glassBlurRadius.coerceIn(0f, 64f),
-        tint = if (pureBlack) Color.White else navSurface,
+        tint = glassSurfaceTint,
     ) {
         Row(
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxSize().padding(vertical = 3.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 5.dp, vertical = 4.dp),
         ) {
-        displayItems.forEachIndexed { index, item ->
-            val isMore = item.route == "__frostsoul_more__"
-            val selected = !isMore && selectedRoute == item.route
-            // The selected surface is inset inside the 56dp outer capsule;
-            // use the same radius so it follows the nav bar instead of forming
-            // a mismatched rectangular overlay at either edge.
-            val itemShape = shape
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .fillMaxSize()
-                        .clip(itemShape)
-                        .background(Brush.verticalGradient(listOf(
-                            if (selected) selectedTint.copy(alpha = 0.10f) else Color.Transparent,
-                            if (selected) selectedTint.copy(alpha = 0.22f) else Color.Transparent,
-                        )))
-                        .clickable(
-                            indication = null,
-                            interactionSource = remember { MutableInteractionSource() },
-                        ) {
-                            if (isMore) onMoreClick?.invoke() else onItemClick(item, selected)
-                        }
-                        .padding(vertical = 4.dp),
-            ) {
-                FSIcon(
-                    painter = painterResource(if (selected) item.activeIcon else item.inactiveIcon),
-                    contentDescription = item.label,
-                    tint = if (selected) selectedTint else FrostSoulTheme.colors.onSurfaceMuted,
-                    modifier = Modifier.size(22.dp),
+            displayItems.forEach { item ->
+                val isMore = item.route == "__frostsoul_more__"
+                val selected = !isMore && selectedRoute == item.route
+                val itemScale by animateFloatAsState(
+                    targetValue = if (selected) 1.04f else 0.96f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                    label = "nav_item_scale",
                 )
-                Spacer(Modifier.height(2.dp))
-                FSText(
-                    text = item.label,
-                    color = if (selected) selectedTint else FrostSoulTheme.colors.onSurfaceMuted,
-                    style = FrostSoulTheme.typography.overline,
-                    maxLines = 1,
+                val pillFill by animateColorAsState(
+                    targetValue =
+                        if (selected) {
+                            selectedTint.copy(alpha = if (isLight) 0.15f else 0.18f)
+                        } else {
+                            Color.Transparent
+                        },
+                    animationSpec = tween(260),
+                    label = "nav_pill_fill",
                 )
-            }
+                val pillStroke by animateColorAsState(
+                    targetValue =
+                        if (selected) {
+                            selectedTint.copy(alpha = if (isLight) 0.34f else 0.42f)
+                        } else {
+                            Color.Transparent
+                        },
+                    animationSpec = tween(260),
+                    label = "nav_pill_stroke",
+                )
+                val indicatorWidth by animateDpAsState(
+                    targetValue = if (selected) 18.dp else 0.dp,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                    label = "nav_pill_dot",
+                )
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                            .clip(pillShape)
+                            .background(pillFill, pillShape)
+                            .border(0.8.dp, pillStroke, pillShape)
+                            .clickable(
+                                indication = null,
+                                interactionSource = remember { MutableInteractionSource() },
+                            ) {
+                                if (isMore) onMoreClick?.invoke() else onItemClick(item, selected)
+                            },
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .graphicsLayer {
+                                scaleX = itemScale
+                                scaleY = itemScale
+                            }
+                            .padding(vertical = 2.dp),
+                    ) {
+                        FSIcon(
+                            painter = painterResource(if (selected) item.activeIcon else item.inactiveIcon),
+                            contentDescription = item.label,
+                            tint = if (selected) selectedTint else colors.onSurfaceMuted,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        FSText(
+                            text = item.label,
+                            color = if (selected) selectedTint else colors.onSurfaceMuted,
+                            style = FrostSoulTheme.typography.overline.copy(
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.height(1.dp))
+                        Box(
+                            modifier = Modifier
+                                .width(indicatorWidth)
+                                .height(2.dp)
+                                .clip(CircleShape)
+                                .background(selectedTint),
+                        )
+                    }
+                }
             }
         }
     }
@@ -888,6 +970,106 @@ fun FSEmptyState(
         if (actionLabel != null && onAction != null) {
             Spacer(Modifier.height(FrostSoulTheme.spacing.section))
             FSButton(label = actionLabel, onClick = onAction)
+        }
+    }
+}
+
+@Immutable
+data class FrostSoulTabItem(
+    val label: String,
+    @DrawableRes val iconRes: Int? = null,
+)
+
+/**
+ * Shared Material-linked underline tab bar used across Home, Library, Search, and Downloads.
+ * Indicator width and ink smoothly animate to the active dynamic/Material accent color.
+ */
+@Composable
+fun FrostSoulUnderlineTabBar(
+    tabs: List<FrostSoulTabItem>,
+    selectedIndex: Int,
+    onSelected: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(horizontal = FrostSoulTheme.spacing.page),
+    itemSpacing: Dp = 24.dp,
+    showBottomDivider: Boolean = false,
+) {
+    if (tabs.isEmpty()) return
+
+    val dynamicAccent = rememberFrostSoulDynamicAccent()
+    val colors = FrostSoulTheme.colors
+    val tabWidths = remember { mutableStateMapOf<Int, Int>() }
+    val density = LocalDensity.current
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(itemSpacing),
+            verticalAlignment = Alignment.Bottom,
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(contentPadding)
+                .heightIn(min = 50.dp),
+        ) {
+            tabs.forEachIndexed { index, tab ->
+                val selected = index == selectedIndex
+                val indicatorWidth = tabWidths[index]?.let { with(density) { it.toDp() } } ?: 0.dp
+                val animatedIndicatorWidth by animateDpAsState(
+                    targetValue = if (selected) indicatorWidth else 0.dp,
+                    animationSpec = spring(
+                        dampingRatio = 0.72f,
+                        stiffness = Spring.StiffnessMedium,
+                    ),
+                    label = "frostsoul_tab_underline",
+                )
+                val inkColor = if (selected) dynamicAccent else colors.onSurfaceMuted
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .clickable { onSelected(index) }
+                        .padding(top = 8.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.onSizeChanged { tabWidths[index] = it.width },
+                    ) {
+                        tab.iconRes?.let { iconRes ->
+                            Icon(
+                                painter = painterResource(iconRes),
+                                contentDescription = null,
+                                tint = inkColor,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        Text(
+                            text = tab.label,
+                            color = inkColor,
+                            style = FrostSoulTheme.typography.body.copy(
+                                fontSize = 15.5.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 8.dp)
+                            .width(animatedIndicatorWidth)
+                            .height(2.5.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(dynamicAccent),
+                    )
+                }
+            }
+        }
+        if (showBottomDivider) {
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = colors.outline.copy(alpha = 0.35f),
+            )
         }
     }
 }

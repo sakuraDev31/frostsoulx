@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import dev.vxs.frostsoulx.ui.screens.settings.FrostSoulSettingsScaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -105,47 +106,31 @@ fun EffectDetailPage(
             currentControls.quantumFrames != effect.defaultControls.quantumFrames
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                title = { /* No title in top bar per spec */ },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(
-                            painter = painterResource(R.drawable.arrow_back),
-                            contentDescription = "Back",
-                            tint = MaterialTheme.colorScheme.onSurface,
+    FrostSoulSettingsScaffold(
+        title = effect.name,
+        onBack = onBackClick,
+        modifier = modifier,
+        snackbarHostState = snackbarHostState,
+        trailingContent = {
+            IconButton(
+                onClick = {
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(
+                            Intent.EXTRA_TEXT,
+                            "FrostSoulX Spatial Effect: ${effect.name}\n${effect.description}\nStrength: ${(currentControls.intensity * 100).roundToInt()}%",
                         )
                     }
+                    context.startActivity(Intent.createChooser(shareIntent, "Share Effect"))
                 },
-                actions = {
-                    IconButton(
-                        onClick = {
-                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(
-                                    Intent.EXTRA_TEXT,
-                                    "FrostSoulX Spatial Effect: ${effect.name}\n${effect.description}\nStrength: ${(currentControls.intensity * 100).roundToInt()}%",
-                                )
-                            }
-                            context.startActivity(Intent.createChooser(shareIntent, "Share Effect"))
-                        },
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.share),
-                            contentDescription = "Share effect",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                ),
-            )
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.share),
+                    contentDescription = "Share effect",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+            }
         },
-        containerColor = MaterialTheme.colorScheme.surface,
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier

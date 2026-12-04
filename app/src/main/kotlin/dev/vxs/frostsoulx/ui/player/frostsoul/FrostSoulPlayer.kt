@@ -37,6 +37,9 @@ import dev.vxs.frostsoulx.constants.GlassGrainIntensityKey
 import dev.vxs.frostsoulx.utils.rememberPreference
 import dev.vxs.frostsoulx.ui.frostsoul.LocalFrostSoulHazeState
 import dev.vxs.frostsoulx.ui.frostsoul.frostSoulGlass
+import dev.vxs.frostsoulx.ui.frostsoul.rememberFrostSoulDynamicAccent
+import dev.vxs.frostsoulx.ui.frostsoul.rememberMaterialSystemTint
+import dev.vxs.frostsoulx.ui.screens.settings.spatial.ContrastGuard
 import androidx.compose.ui.draw.shadow
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.blur.HazeBlurStyle
@@ -606,15 +609,39 @@ internal fun FSMiniPlayer(
     )
     val themeColors = FrostSoulTheme.colors
     val isLightTheme = themeColors.background.luminance() > 0.5f
-    val lightTintPrimary = remember(palette.artworkPrimary) { artworkLightTint(palette.artworkPrimary) }
-    val lightTintSecondary = remember(palette.artworkSecondary, lightTintPrimary) {
-        artworkLightSecondaryTint(palette.artworkSecondary, lightTintPrimary)
+    val systemTint = rememberMaterialSystemTint()
+    val systemFallbackAccent = rememberFrostSoulDynamicAccent()
+    val hasArtworkAccent = palette.artworkPrimary != Color.White &&
+        palette.artworkPrimary != Color.Transparent &&
+        palette.artworkPrimary != Color(0xFF242424)
+    val resolvedPrimary = if (hasArtworkAccent) palette.artworkPrimary else systemFallbackAccent
+    val resolvedSecondary = if (hasArtworkAccent &&
+        palette.artworkSecondary != Color.White &&
+        palette.artworkSecondary != Color.Transparent &&
+        palette.artworkSecondary != Color(0xFF242424)
+    ) {
+        palette.artworkSecondary
+    } else {
+        systemTint.tertiary
     }
+    val lightTintPrimary = remember(resolvedPrimary) { artworkLightTint(resolvedPrimary) }
+    val lightTintSecondary = remember(resolvedSecondary, lightTintPrimary) {
+        artworkLightSecondaryTint(resolvedSecondary, lightTintPrimary)
+    }
+    val miniCardSurface = if (isLightTheme) lightTintPrimary else Color(0xFF121419)
+    val guardedAccent = remember(resolvedPrimary, miniCardSurface) {
+        ContrastGuard.ensureGraphicContrast(resolvedPrimary, miniCardSurface)
+    }
+    val animatedAccent by animateColorAsState(
+        targetValue = guardedAccent,
+        animationSpec = tween(380),
+        label = "mini_player_dynamic_accent",
+    )
     val primaryTextColor = if (isLightTheme) themeColors.onSurface else FrostSoulOnSurface
     val mutedTextColor = themeColors.onSurfaceMuted
-    // Keep the arc contrast stable; artwork-derived colors remain on the mini-player surface.
-    val progressColor = if (isLightTheme) Color.Black else palette.artworkPrimary
-    val progressTrackColor = (if (isLightTheme) Color.Black else Color.White).copy(alpha = 0.22f)
+    // Retain high-contrast Material-linked accent on the rectangular arc progress bar.
+    val progressColor = animatedAccent
+    val progressTrackColor = (if (isLightTheme) Color.Black else Color.White).copy(alpha = 0.20f)
 
     val hazeState = LocalFrostSoulHazeState.current
     val (glassGrain) = rememberPreference(GlassGrainIntensityKey, defaultValue = 0.35f)
@@ -625,22 +652,24 @@ internal fun FSMiniPlayer(
     val shadowElevation = if (isLightTheme) {
         if (isPlaying) 10.dp else 5.dp
     } else {
-        if (isPlaying) 6.dp else 2.dp
+        if (isPlaying) 8.dp else 3.dp
     }
     val shadowModifier = if (isLightTheme) {
         Modifier.shadow(
             elevation = shadowElevation,
             shape = shape,
             clip = false,
-            spotColor = Color(0x22000000),
-            ambientColor = Color(0x0E000000),
+            spotColor = resolvedPrimary.copy(alpha = 0.16f),
+            ambientColor = Color(0x10000000),
         )
     } else {
-        Modifier.graphicsLayer {
-            this.shadowElevation = shadowElevation.toPx()
-            this.shape = shape
-            clip = false
-        }
+        Modifier.shadow(
+            elevation = shadowElevation,
+            shape = shape,
+            clip = false,
+            spotColor = resolvedPrimary.copy(alpha = 0.24f),
+            ambientColor = Color.Black.copy(alpha = 0.30f),
+        )
     }
 
     Box(
@@ -659,28 +688,35 @@ internal fun FSMiniPlayer(
                         fallbackColorEffect(
                             HazeColorEffect.tint(
                                 if (isLightTheme) lightTintPrimary.copy(alpha = 0.65f)
-                                else themeColors.surface.copy(alpha = 0.88f),
+                                else lerp(themeColors.surface, resolvedPrimary, 0.14f).copy(alpha = 0.88f),
                             ),
                         )
                     },
                 )
                 .then(
                     if (isLightTheme) {
+                        val lightBorder = Brush.horizontalGradient(
+                            colors = listOf(
+                                lerp(Color.White, resolvedPrimary, 0.35f).copy(alpha = 0.88f),
+                                Color.White.copy(alpha = 0.72f),
+                                lerp(Color.White, resolvedSecondary, 0.35f).copy(alpha = 0.82f),
+                            ),
+                        )
                         Modifier
                             .background(
                                 Brush.linearGradient(
                                     colors = listOf(
                                         lightTintPrimary.copy(alpha = 0.72f),
-                                        lightTintSecondary.copy(alpha = 0.58f),
-                                        Color.White.copy(alpha = 0.62f),
+                                        lightTintSecondary.copy(alpha = 0.56f),
+                                        Color.White.copy(alpha = 0.64f),
                                     ),
                                 ),
                             )
                             .drawWithCache {
                                 val specularHighlight = Brush.verticalGradient(
                                     colors = listOf(
-                                        Color.White.copy(alpha = 0.55f),
-                                        Color.White.copy(alpha = 0.12f),
+                                        Color.White.copy(alpha = 0.58f),
+                                        Color.White.copy(alpha = 0.14f),
                                         Color.Transparent,
                                     ),
                                     startY = 0f,
@@ -691,36 +727,41 @@ internal fun FSMiniPlayer(
                                     drawRect(brush = specularHighlight)
                                 }
                             }
-                            .border(
-                                width = 1.dp,
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = 0.85f),
-                                        Color.Black.copy(alpha = 0.08f),
-                                    ),
-                                ),
-                                shape = shape,
-                            )
+                            .border(width = 1.dp, brush = lightBorder, shape = shape)
                     } else {
                         val accentBorder = Brush.horizontalGradient(
                             colors = listOf(
-                                palette.artworkPrimary.copy(alpha = 0.70f),
-                                palette.artworkSecondary.copy(alpha = 0.40f),
-                                palette.artworkPrimary.copy(alpha = 0.65f),
+                                animatedAccent.copy(alpha = 0.72f),
+                                resolvedSecondary.copy(alpha = 0.36f),
+                                animatedAccent.copy(alpha = 0.64f),
                             ),
                         )
                         Modifier
-                            .background(Color(0xFF131316).copy(alpha = 0.94f))
+                            .background(Color(0xFF101216).copy(alpha = 0.86f))
                             .background(
                                 Brush.linearGradient(
                                     colors = listOf(
-                                        palette.artworkPrimary.copy(alpha = 0.22f),
-                                        palette.artworkSecondary.copy(alpha = 0.12f),
+                                        resolvedPrimary.copy(alpha = 0.24f),
+                                        resolvedSecondary.copy(alpha = 0.12f),
                                         Color.Transparent,
                                     ),
                                 ),
                             )
-                            .border(1.2.dp, accentBorder, shape)
+                            .drawWithCache {
+                                val topRim = Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = 0.12f),
+                                        Color.Transparent,
+                                    ),
+                                    startY = 0f,
+                                    endY = size.height * 0.35f,
+                                )
+                                onDrawWithContent {
+                                    drawContent()
+                                    drawRect(brush = topRim)
+                                }
+                            }
+                            .border(1.1.dp, accentBorder, shape)
                     },
                 )
                 .combinedClickable(
@@ -881,9 +922,9 @@ internal fun FSMiniPlayer(
                 }
             }
             Spacer(Modifier.width(8.dp))
-            // Play / Pause prominent filled accent circular button
-            val playButtonBg = if (isLightTheme) lightTintPrimary else palette.artworkPrimary
-            val playButtonIconTint = if (isLightTheme) Color.White else Color(0xFF16161A)
+            // Play / Pause prominent filled Material-linked circular button
+            val playButtonBg = animatedAccent
+            val playButtonIconTint = if (animatedAccent.luminance() > 0.5f) Color(0xFF14161A) else Color.White
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -891,30 +932,44 @@ internal fun FSMiniPlayer(
                     .zIndex(1f)
                     .clip(CircleShape)
                     .background(playButtonBg)
+                    .border(
+                        width = 0.8.dp,
+                        color = Color.White.copy(alpha = if (isLightTheme) 0.35f else 0.22f),
+                        shape = CircleShape,
+                    )
                     .clickable(role = Role.Button, onClick = onTogglePlayPause),
             ) {
                 Icon(
                     painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
                     contentDescription = if (isPlaying) "Pause" else "Play",
                     tint = playButtonIconTint,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(19.dp),
                 )
             }
-            Spacer(Modifier.width(6.dp))
-            // Skip Next button (icon only)
+            Spacer(Modifier.width(8.dp))
+            // Skip Next button inside frosted glass capsule ring
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(36.dp)
                     .zIndex(1f)
                     .clip(CircleShape)
+                    .background(
+                        if (isLightTheme) Color.Black.copy(alpha = 0.06f)
+                        else Color.White.copy(alpha = 0.08f),
+                    )
+                    .border(
+                        width = 0.8.dp,
+                        color = animatedAccent.copy(alpha = if (isLightTheme) 0.24f else 0.30f),
+                        shape = CircleShape,
+                    )
                     .clickable(role = Role.Button, onClick = onSkipNext),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.skip_next),
                     contentDescription = "Next track",
                     tint = primaryTextColor,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }

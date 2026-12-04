@@ -67,6 +67,12 @@ import dev.vxs.frostsoulx.LocalPlayerAwareWindowInsets
 import dev.vxs.frostsoulx.LocalPlayerConnection
 import dev.vxs.frostsoulx.R
 import dev.vxs.frostsoulx.constants.AppBarHeight
+import dev.vxs.frostsoulx.constants.HomeLibraryGlassBackgroundKey
+import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTabItem
+import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulUnderlineTabBar
+import dev.vxs.frostsoulx.ui.frostsoul.frostSoulMaterialGlassBackground
+import dev.vxs.frostsoulx.ui.frostsoul.rememberDynamicGlassTint
+import dev.vxs.frostsoulx.utils.rememberPreference
 import dev.vxs.frostsoulx.extensions.togglePlayPause
 import dev.vxs.frostsoulx.innertube.YouTube.SearchFilter.Companion.FILTER_ALBUM
 import dev.vxs.frostsoulx.innertube.YouTube.SearchFilter.Companion.FILTER_ARTIST
@@ -266,69 +272,45 @@ fun OnlineSearchResult(
         )
     }
 
+    val (useGlassBackground) = rememberPreference(HomeLibraryGlassBackgroundKey, defaultValue = true)
+    val dynamicGlassTint = rememberDynamicGlassTint(mediaMetadata)
+
+    val searchFilterTabs = listOf(
+        null to FrostSoulTabItem(stringResource(R.string.filter_all), R.drawable.search),
+        FILTER_SONG to FrostSoulTabItem(stringResource(R.string.filter_songs), R.drawable.music_note),
+        FILTER_VIDEO to FrostSoulTabItem(stringResource(R.string.filter_videos), R.drawable.slow_motion_video),
+        FILTER_ALBUM to FrostSoulTabItem(stringResource(R.string.filter_albums), R.drawable.album),
+        FILTER_ARTIST to FrostSoulTabItem(stringResource(R.string.filter_artists), R.drawable.person),
+        FILTER_COMMUNITY_PLAYLIST to FrostSoulTabItem(stringResource(R.string.filter_community_playlists), R.drawable.queue_music),
+        FILTER_FEATURED_PLAYLIST to FrostSoulTabItem(stringResource(R.string.filter_featured_playlists), R.drawable.playlist_play),
+    )
+    val selectedFilterIndex = searchFilterTabs.indexOfFirst { it.first == searchFilter }.coerceAtLeast(0)
+
     Column(
         modifier =
             Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background),
+                .frostSoulMaterialGlassBackground(
+                    enabled = useGlassBackground,
+                    tintPrimary = dynamicGlassTint.primary,
+                    tintTertiary = dynamicGlassTint.tertiary,
+                    tintSecondary = dynamicGlassTint.secondary,
+                ),
     ) {
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            shadowElevation = 1.dp,
+        FrostSoulUnderlineTabBar(
+            tabs = searchFilterTabs.map { it.second },
+            selectedIndex = selectedFilterIndex,
+            onSelected = { index ->
+                val filter = searchFilterTabs.getOrNull(index)?.first
+                if (viewModel.filter.value != filter) viewModel.filter.value = filter
+                coroutineScope.launch { lazyListState.animateScrollToItem(0) }
+            },
+            showBottomDivider = true,
             modifier =
                 Modifier
                     .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top).add(WindowInsets(top = AppBarHeight)))
                     .fillMaxWidth(),
-        ) {
-            val searchFilterChips = listOf(
-                null to stringResource(R.string.filter_all),
-                FILTER_SONG to stringResource(R.string.filter_songs),
-                FILTER_VIDEO to stringResource(R.string.filter_videos),
-                FILTER_ALBUM to stringResource(R.string.filter_albums),
-                FILTER_ARTIST to stringResource(R.string.filter_artists),
-                FILTER_COMMUNITY_PLAYLIST to stringResource(R.string.filter_community_playlists),
-                FILTER_FEATURED_PLAYLIST to stringResource(R.string.filter_featured_playlists),
-            )
-            val searchFilterIcons = mapOf(
-                null to R.drawable.search, FILTER_SONG to R.drawable.music_note,
-                FILTER_VIDEO to R.drawable.slow_motion_video, FILTER_ALBUM to R.drawable.album,
-                FILTER_ARTIST to R.drawable.person, FILTER_COMMUNITY_PLAYLIST to R.drawable.queue_music,
-                FILTER_FEATURED_PLAYLIST to R.drawable.playlist_play,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp).horizontalScroll(rememberScrollState()),
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-            ) {
-                Spacer(Modifier.width(12.dp))
-                searchFilterChips.forEach { (filter, label) ->
-                    val selected = searchFilter == filter
-                    Surface(
-                        onClick = {
-                            if (viewModel.filter.value != filter) viewModel.filter.value = filter
-                            coroutineScope.launch { lazyListState.animateScrollToItem(0) }
-                        },
-                        shape = RoundedCornerShape(15.dp),
-                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
-                        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                        border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)),
-                        modifier = Modifier.height(42.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(7.dp),
-                        ) {
-                            searchFilterIcons[filter]?.let { icon ->
-                                Icon(painter = painterResource(icon), contentDescription = null, modifier = Modifier.size(17.dp))
-                            }
-                            Text(text = label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                        }
-                    }
-                }
-                Spacer(Modifier.width(12.dp))
-            }
-        }
+        )
 
         LazyColumn(
             state = lazyListState,

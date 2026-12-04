@@ -76,23 +76,10 @@ fun ChangelogScreen(
         loadReleases(forceRefresh = true)
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.changelog)) },
-                navigationIcon = {
-                    IconButton(
-                        onClick = navController::navigateUp,
-                        onLongClick = navController::backToMain,
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.arrow_back),
-                            contentDescription = null,
-                        )
-                    }
-                },
-            )
-        },
+    FrostSoulSettingsScaffold(
+        title = stringResource(R.string.changelog),
+        onBack = navController::navigateUp,
+        onLongBack = navController::backToMain,
     ) { paddingValues ->
         Box(
             modifier =
