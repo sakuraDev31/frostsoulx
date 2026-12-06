@@ -163,43 +163,10 @@ fun MusicTogetherScreen(
         MusicTogetherDialogs(model = model, viewModel = viewModel)
     }
 
-    Scaffold(
-        topBar = {
-            LargeFlexibleTopAppBar(
-                title = { Text(stringResource(R.string.music_together)) },
-                navigationIcon = {
-                    AtIconButton(
-                        onClick = navController::navigateUp,
-                        onLongClick = navController::backToMain,
-                        modifier =
-                            Modifier
-                                .padding(horizontal = 4.dp)
-                                .size(40.dp),
-                        colors =
-                            IconButtonDefaults.iconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            ),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.arrow_back),
-                            contentDescription = null,
-                        )
-                    }
-                },
-                colors =
-                    TopAppBarDefaults.largeTopAppBarColors(
-                        containerColor = Color.Transparent,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    ),
-                scrollBehavior = scrollBehavior,
-            )
-        },
-        contentWindowInsets = WindowInsets.safeDrawing,
-        containerColor = MaterialTheme.colorScheme.surface,
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
+    FrostSoulSettingsScaffold(
+        title = stringResource(R.string.music_together),
+        onBack = navController::navigateUp,
+        onLongBack = navController::backToMain,
     ) { innerPadding ->
         Box(
             modifier =
@@ -401,6 +368,28 @@ private fun MusicTogetherDialogs(
                         imeAction = ImeAction.Done,
                     ),
                 onDone = viewModel::submitPort,
+                onDismiss = viewModel::dismissDialog,
+            )
+        }
+
+        is MusicTogetherDialogUiState.ServerUrl -> {
+            TextFieldDialog(
+                title = { Text(text = "Online Server URL") },
+                initialTextFieldValue = TextFieldValue(dialog.initialValue),
+                placeholder = { Text(text = "https://listentogether.miuka.moe") },
+                singleLine = true,
+                onDone = viewModel::submitServerUrl,
+                onDismiss = viewModel::dismissDialog,
+            )
+        }
+
+        is MusicTogetherDialogUiState.BearerToken -> {
+            TextFieldDialog(
+                title = { Text(text = "Together Bearer Token") },
+                initialTextFieldValue = TextFieldValue(dialog.initialValue),
+                placeholder = { Text(text = "Enter bearer token") },
+                singleLine = true,
+                onDone = viewModel::submitBearerToken,
                 onDismiss = viewModel::dismissDialog,
             )
         }
@@ -720,6 +709,19 @@ private fun HostControlsCard(
                 titleResId = R.string.together_port,
                 subtitle = host.port.toString(),
                 onClick = viewModel::openPortDialog,
+            )
+        } else {
+            SettingsRow(
+                iconResId = R.drawable.link,
+                titleText = "Server URL",
+                subtitle = host.serverUrl.ifBlank { "Default Server" },
+                onClick = viewModel::openServerUrlDialog,
+            )
+            SettingsRow(
+                iconResId = R.drawable.lock,
+                titleText = "Bearer Token",
+                subtitle = if (host.hasBearerToken) "Configured (Tap to change)" else "Not set (Tap to set)",
+                onClick = viewModel::openBearerTokenDialog,
             )
         }
         ToggleRow(
@@ -1133,7 +1135,8 @@ private fun SectionCard(
 @Composable
 private fun SettingsRow(
     @androidx.annotation.DrawableRes iconResId: Int,
-    @StringRes titleResId: Int,
+    @StringRes titleResId: Int = 0,
+    titleText: String? = null,
     subtitle: String,
     subtitleMaxLines: Int = 1,
     onClick: (() -> Unit)? = null,
@@ -1141,7 +1144,7 @@ private fun SettingsRow(
     ListItem(
         headlineContent = {
             Text(
-                text = stringResource(titleResId),
+                text = titleText ?: if (titleResId != 0) stringResource(titleResId) else "",
                 fontWeight = FontWeight.SemiBold,
             )
         },

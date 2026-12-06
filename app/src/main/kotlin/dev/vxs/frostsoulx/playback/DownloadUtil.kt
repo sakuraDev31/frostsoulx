@@ -21,6 +21,8 @@ import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadNotificationHelper
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineExceptionHandler
+import dev.vxs.frostsoulx.utils.reportException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -50,6 +52,9 @@ import dev.vxs.frostsoulx.utils.isLowDataModeActive
 import dev.vxs.frostsoulx.utils.retryWithoutPlaybackLoginContext
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -61,7 +66,7 @@ import javax.inject.Singleton
 class DownloadUtil
     @Inject
     constructor(
-        @ApplicationContext context: Context,
+        @ApplicationContext private val context: Context,
         val database: MusicDatabase,
         val databaseProvider: DatabaseProvider,
         @DownloadCache val downloadCache: Cache,
@@ -69,26 +74,31 @@ class DownloadUtil
     ) {
         private val connectivityManager = context.getSystemService<ConnectivityManager>()!!
         private val audioQuality by enumPreference(context, AudioQualityKey, AudioQuality.AUTO)
-        private val downloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val downloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO +
+            CoroutineExceptionHandler { _, error -> reportException(error) })
         private val songUrlCache = ConcurrentHashMap<String, AuthScopedCacheValue>()
         // Prevent duplicate stream-resolution requests when multiple download workers open the same media item.
         // This mirrors the upstream resolver's in-flight deduplication without changing stream selection.
-        private val songUrlResolutionLocks = ConcurrentHashMap<String, Mutex>()
+        private val songUrlResolutionLocks = Array(64) { Mutex() }
+        private val prewarmingKeys = ConcurrentHashMap.newKeySet<String>()
+        private val prewarmSemaphore = Semaphore(MAX_PREWARM_CONCURRENCY)
         private val downloadExecutor = Executors.newFixedThreadPool(DEFAULT_MAX_PARALLEL_DOWNLOADS)
 
         private val mediaOkHttpClient: OkHttpClient by lazy {
             OkHttpClient
                 .Builder()
                 .proxy(YouTube.streamOkHttpProxy)
+                .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
                 .followRedirects(true)
                 .followSslRedirects(true)
                 .retryOnConnectionFailure(true)
-                .connectTimeout(30, TimeUnit.SECONDS)
-                .readTimeout(30, TimeUnit.SECONDS)
+                .connectTimeout(12, TimeUnit.SECONDS)
+                .readTimeout(20, TimeUnit.SECONDS)
+                .writeTimeout(20, TimeUnit.SECONDS)
                 .dispatcher(
                     okhttp3.Dispatcher().apply {
                         maxRequests = MAX_DOWNLOAD_HTTP_REQUESTS
-                        maxRequestsPerHost = DEFAULT_MAX_PARALLEL_DOWNLOADS
+                        maxRequestsPerHost = MAX_DOWNLOAD_HTTP_REQUESTS_PER_HOST
                     },
                 ).connectionPool(
                     ConnectionPool(
@@ -121,6 +131,95 @@ class DownloadUtil
 
         val downloads = MutableStateFlow<Map<String, Download>>(emptyMap())
 
+        private data class ParsedDownloadKey(
+            val mediaId: String,
+            val explicitQuality: AudioQuality?,
+        )
+
+        private fun parseDownloadKey(downloadKey: String): ParsedDownloadKey {
+            val qualityMarker = "|quality="
+            val markerIndex = downloadKey.indexOf(qualityMarker)
+            val mediaId = if (markerIndex >= 0) downloadKey.substring(0, markerIndex) else downloadKey
+            val explicitQuality =
+                if (markerIndex >= 0) {
+                    runCatching { AudioQuality.valueOf(downloadKey.substring(markerIndex + qualityMarker.length)) }.getOrNull()
+                } else {
+                    null
+                }
+            return ParsedDownloadKey(mediaId = mediaId, explicitQuality = explicitQuality)
+        }
+
+        private suspend fun resolveOrGetCachedStreamUrl(
+            mediaId: String,
+            explicitQuality: AudioQuality?,
+        ): String {
+            val lowDataModeActive = context.isLowDataModeActive()
+            val requestedAudioQuality = explicitQuality ?: resolveDownloadAudioQuality(lowDataModeActive)
+            val streamCacheKey = buildSongUrlCacheKey(mediaId, requestedAudioQuality)
+            val resolutionLock =
+                songUrlResolutionLocks[(streamCacheKey.hashCode() and Int.MAX_VALUE) % songUrlResolutionLocks.size]
+            return resolutionLock.withLock {
+                val authFingerprint = YouTube.currentPlaybackAuthState().fingerprint
+                songUrlCache[streamCacheKey]
+                    ?.takeIf {
+                        it.isValidFor(
+                            authFingerprint = authFingerprint,
+                            minimumRemainingMs = YTPlayerUtils.STREAM_URL_EXPIRY_SAFETY_MS,
+                        )
+                    }?.url
+                    ?: run {
+                        val playbackData =
+                            context.retryWithoutPlaybackLoginContext {
+                                YTPlayerUtils.playerResponseForDownload(
+                                    mediaId,
+                                    audioQuality = requestedAudioQuality,
+                                    connectivityManager = connectivityManager,
+                                    networkMetered = lowDataModeActive && explicitQuality == null,
+                                )
+                            }.getOrThrow()
+                        persistPlaybackMetadata(mediaId, playbackData)
+                        val resolvedUrl = playbackData.streamUrl
+                        songUrlCache.entries.removeIf { (_, cached) ->
+                            !cached.isValidFor(
+                                playbackData.authFingerprint,
+                                minimumRemainingMs = YTPlayerUtils.STREAM_URL_EXPIRY_SAFETY_MS,
+                            )
+                        }
+                        if (songUrlCache.size >= 256) songUrlCache.clear()
+                        if (playbackData.authFingerprint == YouTube.currentPlaybackAuthState().fingerprint) {
+                            songUrlCache[streamCacheKey] = AuthScopedCacheValue(
+                                url = resolvedUrl,
+                                expiresAtMs = System.currentTimeMillis() + (playbackData.streamExpiresInSeconds * 1000L),
+                                authFingerprint = playbackData.authFingerprint,
+                            )
+                        }
+                        resolvedUrl
+                    }
+            }
+        }
+
+        private fun prewarmDownloadUrl(download: Download) {
+            if (download.state != Download.STATE_QUEUED) return
+            val downloadKey = download.request.customCacheKey ?: download.request.id
+            if (prewarmingKeys.size >= MAX_PREWARM_QUEUE_BACKLOG) return
+            if (!prewarmingKeys.add(downloadKey)) return
+            downloadScope.launch {
+                try {
+                    prewarmSemaphore.withPermit {
+                        val parsed = parseDownloadKey(downloadKey)
+                        runCatching {
+                            resolveOrGetCachedStreamUrl(
+                                mediaId = parsed.mediaId,
+                                explicitQuality = parsed.explicitQuality,
+                            )
+                        }
+                    }
+                } finally {
+                    prewarmingKeys.remove(downloadKey)
+                }
+            }
+        }
+
         private val dataSourceFactory =
             ResolvingDataSource.Factory(
                 CacheDataSource
@@ -130,51 +229,20 @@ class DownloadUtil
                         OkHttpDataSource.Factory(
                             mediaOkHttpClient,
                         ),
-                    ).setCacheWriteDataSinkFactory(
-                        CacheDataSink.Factory().setCache(playerCache).setBufferSize(DOWNLOAD_WRITE_BUFFER_SIZE),
-                    ),
+                    ).setCacheWriteDataSinkFactory(null),
             ) { dataSpec ->
-                val mediaId = dataSpec.key ?: error("No media id")
+                val downloadKey = dataSpec.key ?: error("No media id")
+                val parsed = parseDownloadKey(downloadKey)
                 val length = if (dataSpec.length >= 0) dataSpec.length else 1
-                if (playerCache.isCached(mediaId, dataSpec.position, length)) {
+                if (parsed.explicitQuality == null && playerCache.isCached(parsed.mediaId, dataSpec.position, length)) {
                     return@Factory dataSpec
                 }
-                val lowDataModeActive = context.isLowDataModeActive()
-                val requestedAudioQuality = resolveDownloadAudioQuality(lowDataModeActive)
-                val streamCacheKey = buildSongUrlCacheKey(mediaId, requestedAudioQuality)
-                val authFingerprint = YouTube.currentPlaybackAuthState().fingerprint
-                val resolutionLock = songUrlResolutionLocks.getOrPut(streamCacheKey) { Mutex() }
                 val streamUrl =
                     runBlocking(Dispatchers.IO) {
-                        resolutionLock.withLock {
-                            songUrlCache[streamCacheKey]
-                                ?.takeIf {
-                                    it.isValidFor(
-                                        authFingerprint = authFingerprint,
-                                        minimumRemainingMs = YTPlayerUtils.STREAM_URL_EXPIRY_SAFETY_MS,
-                                    )
-                                }?.url
-                                ?: run {
-                                    val playbackData =
-                                        context.retryWithoutPlaybackLoginContext {
-                                            YTPlayerUtils.playerResponseForDownload(
-                                                mediaId,
-                                                audioQuality = requestedAudioQuality,
-                                                connectivityManager = connectivityManager,
-                                                networkMetered = lowDataModeActive,
-                                            )
-                                        }.getOrThrow()
-                                    persistPlaybackMetadata(mediaId, playbackData)
-                                    val resolvedUrl = playbackData.streamUrl
-                                    songUrlCache[streamCacheKey] =
-                                        AuthScopedCacheValue(
-                                            url = resolvedUrl,
-                                            expiresAtMs = System.currentTimeMillis() + (playbackData.streamExpiresInSeconds * 1000L),
-                                            authFingerprint = playbackData.authFingerprint,
-                                        )
-                                    resolvedUrl
-                                }
-                        }
+                        resolveOrGetCachedStreamUrl(
+                            mediaId = parsed.mediaId,
+                            explicitQuality = parsed.explicitQuality,
+                        )
                     }
                 dataSpec.withUri(streamUrl.toUri())
             }
@@ -203,6 +271,7 @@ class DownloadUtil
                                     set(download.request.id, download)
                                 }
                             }
+                            prewarmDownloadUrl(download)
                         }
 
                         override fun onDownloadRemoved(
@@ -218,11 +287,12 @@ class DownloadUtil
         init {
             downloadScope.launch {
                 val result = mutableMapOf<String, Download>()
-                val cursor = downloadManager.downloadIndex.getDownloads()
-                while (cursor.moveToNext()) {
-                    result[cursor.download.request.id] = cursor.download
+                downloadManager.downloadIndex.getDownloads().use { cursor ->
+                    while (cursor.moveToNext()) {
+                        result[cursor.download.request.id] = cursor.download
+                    }
                 }
-                downloads.value = result
+                downloads.update { current -> result + current }
             }
             downloadScope.launch {
                 var previousFingerprint: String? = null
@@ -232,7 +302,6 @@ class DownloadUtil
                     .collect { fingerprint ->
                         if (previousFingerprint != null && previousFingerprint != fingerprint) {
                             songUrlCache.clear()
-                            songUrlResolutionLocks.clear()
                         }
                         previousFingerprint = fingerprint
                     }
@@ -312,10 +381,12 @@ class DownloadUtil
         }
 
         companion object {
-            private const val DEFAULT_MAX_PARALLEL_DOWNLOADS = 6
-            private const val MAX_IDLE_DOWNLOAD_CONNECTIONS = 12
-            private const val MAX_DOWNLOAD_HTTP_REQUESTS = 24
+            private const val DEFAULT_MAX_PARALLEL_DOWNLOADS = 8
+            private const val MAX_IDLE_DOWNLOAD_CONNECTIONS = 16
+            private const val MAX_DOWNLOAD_HTTP_REQUESTS = 32
+            private const val MAX_DOWNLOAD_HTTP_REQUESTS_PER_HOST = 12
+            private const val MAX_PREWARM_CONCURRENCY = 4
+            private const val MAX_PREWARM_QUEUE_BACKLOG = 24
             private const val DOWNLOAD_CONNECTION_KEEP_ALIVE_MINUTES = 5L
-            private const val DOWNLOAD_WRITE_BUFFER_SIZE = 256 * 1024
         }
     }

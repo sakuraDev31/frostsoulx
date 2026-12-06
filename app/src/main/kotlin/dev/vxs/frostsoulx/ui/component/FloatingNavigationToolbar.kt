@@ -33,7 +33,7 @@ import dev.vxs.frostsoulx.ui.frostsoul.FSNavigationBar
 import dev.vxs.frostsoulx.ui.frostsoul.FSNavigationItem
 import dev.vxs.frostsoulx.ui.screens.Screens
 
-private val NavigationItemsFixedWidth = 340.dp
+private val NavigationItemsFixedWidth = 356.dp
 
 @Composable
 fun FloatingNavigationToolbar(

@@ -109,28 +109,11 @@ fun SettingsScreen(
     var isUpdateDismissed by remember { mutableStateOf(false) }
     val settingsGroups = buildSettingsGroups(navController, isAndroid12OrLater, hasUpdate, context)
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = FrostSoulTheme.colors.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            PremiumTopBar(
-                title = stringResource(R.string.settings),
-                eyebrow = "FROSTSOULX",
-                modifier = Modifier.statusBarsPadding(),
-                navigationIcon = {
-                    IconButton(
-                        onClick = navController::navigateUp,
-                        onLongClick = navController::backToMain,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.arrow_back),
-                            contentDescription = stringResource(R.string.back_button_desc),
-                        )
-                    }
-                },
-            )
-        },
+    FrostSoulSettingsScaffold(
+        title = stringResource(R.string.settings),
+        eyebrow = "FROSTSOULX",
+        onBack = navController::navigateUp,
+        onLongBack = navController::backToMain,
     ) { innerPadding ->
         LazyColumn(
             state = listState,

@@ -173,23 +173,10 @@ fun InternetSettings(navController: NavController) {
             else -> stringResource(R.string.ip_rotation_desc)
         }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.internet)) },
-                navigationIcon = {
-                    IconButton(
-                        onClick = navController::navigateUp,
-                        onLongClick = navController::backToMain,
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.arrow_back),
-                            contentDescription = null,
-                        )
-                    }
-                },
-            )
-        },
+    FrostSoulSettingsScaffold(
+        title = stringResource(R.string.internet),
+        onBack = navController::navigateUp,
+        onLongBack = navController::backToMain,
     ) { innerPadding ->
         val topPadding = innerPadding.calculateTopPadding()
 

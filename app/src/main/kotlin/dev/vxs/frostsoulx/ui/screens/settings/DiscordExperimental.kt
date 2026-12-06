@@ -25,6 +25,7 @@ import dev.vxs.frostsoulx.ui.component.EditTextPreference
 import dev.vxs.frostsoulx.ui.component.ListPreference
 import dev.vxs.frostsoulx.ui.component.PreferenceGroup
 import dev.vxs.frostsoulx.ui.component.SwitchPreference
+import dev.vxs.frostsoulx.ui.utils.backToMain
 import dev.vxs.frostsoulx.utils.TranslatorLanguages
 import dev.vxs.frostsoulx.utils.rememberPreference
 
@@ -91,25 +92,21 @@ fun DiscordExperimental(navController: NavController) {
             defaultValue = "https://github.com/rukamori/ArchiveTune",
         )
 
-    Scaffold { inner ->
-        Column(Modifier.fillMaxSize()) {
-            TopAppBar(
-                title = { Text(stringResource(R.string.experiment_settings)) },
-                navigationIcon = {
-                    IconButton(onClick = navController::navigateUp) {
-                        Icon(painterResource(R.drawable.arrow_back), contentDescription = null)
-                    }
-                },
-            )
-
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding =
-                    PaddingValues(
-                        bottom = inner.calculateBottomPadding() + 80.dp,
-                    ),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
+    FrostSoulSettingsScaffold(
+        title = stringResource(R.string.experiment_settings),
+        onBack = navController::navigateUp,
+        onLongBack = navController::backToMain,
+    ) { inner ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = inner.calculateTopPadding()),
+            contentPadding =
+                PaddingValues(
+                    bottom = inner.calculateBottomPadding() + 80.dp,
+                ),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
                 item {
                     PreferenceGroup(title = stringResource(R.string.translator_options)) {
                         item {
@@ -227,7 +224,6 @@ fun DiscordExperimental(navController: NavController) {
                                 onValueChange = onButton2CustomUrlChange,
                                 isInputValid = { true },
                             )
-                        }
                     }
                 }
             }

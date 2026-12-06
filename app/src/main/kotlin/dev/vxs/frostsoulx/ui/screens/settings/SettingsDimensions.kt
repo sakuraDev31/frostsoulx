@@ -21,9 +21,9 @@ object SettingsDimensions {
 
     val ScreenHorizontalPadding = 16.dp
     val ScreenBottomPadding = 32.dp
-    val SectionSpacing = 24.dp
+    val SectionSpacing = 22.dp
     val SegmentedGroupHorizontalPadding = 16.dp
-    val SegmentedItemGap = 1.dp
+    val SegmentedItemGap = 2.dp
     val RowVerticalPadding = 12.dp
     val RowHorizontalPadding = 16.dp
 

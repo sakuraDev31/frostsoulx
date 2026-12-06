@@ -66,23 +66,10 @@ fun HiddenPlaylistsScreen(navController: NavController) {
 
     val hiddenPlaylists = allPlaylists.filter { it.playlist.isHidden }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.hidden_playlists)) },
-                navigationIcon = {
-                    IconButton(
-                        onClick = navController::navigateUp,
-                        onLongClick = navController::backToMain,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.arrow_back),
-                            contentDescription = null,
-                        )
-                    }
-                },
-            )
-        },
+    FrostSoulSettingsScaffold(
+        title = stringResource(R.string.hidden_playlists),
+        onBack = navController::navigateUp,
+        onLongBack = navController::backToMain,
     ) { innerPadding ->
         if (hiddenPlaylists.isEmpty()) {
             Column(

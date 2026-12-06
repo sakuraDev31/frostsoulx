@@ -141,6 +141,10 @@ internal data class FrostSoulPlayerUiState(
     val lyricPreviewLines: List<String> = emptyList(),
     val audioQualityBadge: String? = null,
     val audioTechnicalInfo: String? = null,
+    val audioBitrateLabel: String? = null,
+    val audioCodecLabel: String? = null,
+    val audioSampleRateLabel: String? = null,
+    val audioFileSizeLabel: String? = null,
     val outputDevice: ActiveOutputDevice = ActiveOutputDevice(
         type = PlayerOutputDevice.Unknown,
         name = PlayerOutputDevice.Unknown.defaultName,
@@ -190,6 +194,8 @@ internal data class FrostSoulPlayerActions(
     val onRemoveQueueItem: (Int) -> Unit = {},
     val onToggleQueueLike: (Int) -> Unit = {},
     val onDownloadQueue: () -> Unit = {},
+    val onPlayRecommendedSong: (MediaMetadata) -> Unit = {},
+    val onQueueRecommendedSong: (MediaMetadata) -> Unit = {},
 )
 
 internal enum class FrostSoulPage {

@@ -19,6 +19,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -80,8 +81,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import dev.vxs.frostsoulx.ui.frostsoul.frostSoulGlass
-import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTheme
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
@@ -185,6 +184,8 @@ fun PreferenceEntry(
             preferenceItemShapeForPosition(groupPosition)
         }
     val resolvedShape = shape ?: preferenceItemShape
+    val accentColor = MaterialTheme.colorScheme.primary
+    val cardColor = MaterialTheme.colorScheme.surfaceContainerLow
     val interactionSource = remember { MutableInteractionSource() }
     val rowContent: @Composable () -> Unit = {
         Row(
@@ -210,12 +211,13 @@ fun PreferenceEntry(
                     modifier =
                         Modifier
                             .align(Alignment.CenterVertically)
-                            .size(38.dp)
+                            .size(40.dp)
                             .clip(preferenceIconShape)
-                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+                            .background(accentColor.copy(alpha = 0.13f))
+                            .border(0.8.dp, accentColor.copy(alpha = 0.28f), preferenceIconShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
+                    CompositionLocalProvider(LocalContentColor provides accentColor) {
                         icon()
                     }
                 }
@@ -234,7 +236,7 @@ fun PreferenceEntry(
                     Text(
                         text = description,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 content?.invoke()
@@ -253,7 +255,7 @@ fun PreferenceEntry(
         shape = resolvedShape,
         colors =
             CardDefaults.cardColors(
-                containerColor = Color.Transparent,
+                containerColor = cardColor,
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -264,7 +266,11 @@ fun PreferenceEntry(
                     horizontal = if (inGroup) 0.dp else 16.dp,
                     vertical = if (inGroup) 0.dp else 3.dp,
                 ).clip(resolvedShape)
-                .frostSoulGlass(resolvedShape),
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f),
+                    resolvedShape,
+                ),
     ) {
         rowContent()
     }
@@ -581,18 +587,24 @@ private fun PreferenceSelectionOption(
 
 @Composable
 private fun PreferenceValueChip(text: String) {
+    val pillShape = RoundedCornerShape(50)
     Box(
         modifier =
             Modifier
-                .clip(RoundedCornerShape(50))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                .padding(horizontal = 16.dp, vertical = 7.dp),
+                .clip(pillShape)
+                .background(MaterialTheme.colorScheme.secondaryContainer)
+                .border(
+                    0.8.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                    pillShape,
+                )
+                .padding(horizontal = 14.dp, vertical = 6.dp),
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -655,9 +667,10 @@ fun SwitchPreference(
                         checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
                         checkedTrackColor = MaterialTheme.colorScheme.primary,
                         checkedIconColor = MaterialTheme.colorScheme.primary,
-                        uncheckedThumbColor = MaterialTheme.colorScheme.onSurface,
-                        uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                        uncheckedIconColor = MaterialTheme.colorScheme.surfaceVariant,
+                        uncheckedThumbColor = MaterialTheme.colorScheme.outline,
+                        uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        uncheckedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        uncheckedIconColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     ),
             )
         },
@@ -1145,12 +1158,26 @@ fun PreferenceGroupTitle(
     title: String,
     modifier: Modifier = Modifier,
 ) {
-    Text(
-        text = title.uppercase(),
-        style = MaterialTheme.typography.labelSmall,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        letterSpacing = MaterialTheme.typography.labelSmall.letterSpacing * 1.15f,
+    val sectionAccent = MaterialTheme.colorScheme.primary
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier.semantics { heading() }.padding(horizontal = 4.dp, vertical = 10.dp),
-    )
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .width(3.dp)
+                    .height(12.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(sectionAccent),
+        )
+        Text(
+            text = title.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = sectionAccent,
+            letterSpacing = MaterialTheme.typography.labelSmall.letterSpacing * 1.15f,
+        )
+    }
 }

@@ -29,7 +29,7 @@ import javax.inject.Inject
 class ExoDownloadService :
     DownloadService(
         NOTIFICATION_ID,
-        1000L,
+        500L,
         CHANNEL_ID,
         R.string.downloading,
         0,

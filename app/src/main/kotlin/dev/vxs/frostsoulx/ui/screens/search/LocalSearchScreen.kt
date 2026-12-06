@@ -43,6 +43,8 @@ import dev.vxs.frostsoulx.extensions.toMediaItem
 import dev.vxs.frostsoulx.extensions.togglePlayPause
 import dev.vxs.frostsoulx.playback.queues.ListQueue
 import dev.vxs.frostsoulx.ui.component.*
+import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTabItem
+import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulUnderlineTabBar
 import dev.vxs.frostsoulx.ui.menu.SongMenu
 import dev.vxs.frostsoulx.viewmodels.LocalFilter
 import dev.vxs.frostsoulx.viewmodels.LocalSearchViewModel
@@ -82,6 +84,15 @@ fun LocalSearchScreen(
         viewModel.query.value = query
     }
 
+    val localFilterTabs = listOf(
+        LocalFilter.ALL to FrostSoulTabItem(stringResource(R.string.filter_all), R.drawable.search),
+        LocalFilter.SONG to FrostSoulTabItem(stringResource(R.string.filter_songs), R.drawable.music_note),
+        LocalFilter.ALBUM to FrostSoulTabItem(stringResource(R.string.filter_albums), R.drawable.album),
+        LocalFilter.ARTIST to FrostSoulTabItem(stringResource(R.string.filter_artists), R.drawable.person),
+        LocalFilter.PLAYLIST to FrostSoulTabItem(stringResource(R.string.filter_playlists), R.drawable.queue_music),
+    )
+    val selectedFilterIndex = localFilterTabs.indexOfFirst { it.first == searchFilter }.coerceAtLeast(0)
+
     Column(
         modifier =
             Modifier
@@ -90,28 +101,15 @@ fun LocalSearchScreen(
     ) {
         Surface(
             color = if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface,
-            tonalElevation = if (pureBlack) 0.dp else 0.dp,
-            shadowElevation = if (pureBlack) 0.dp else 1.dp,
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            ChipsRow(
-                chips =
-                    listOf(
-                        LocalFilter.ALL to stringResource(R.string.filter_all),
-                        LocalFilter.SONG to stringResource(R.string.filter_songs),
-                        LocalFilter.ALBUM to stringResource(R.string.filter_albums),
-                        LocalFilter.ARTIST to stringResource(R.string.filter_artists),
-                        LocalFilter.PLAYLIST to stringResource(R.string.filter_playlists),
-                    ),
-                currentValue = searchFilter,
-                onValueUpdate = { viewModel.filter.value = it },
-                icons =
-                    mapOf(
-                        LocalFilter.ALL to R.drawable.search,
-                        LocalFilter.SONG to R.drawable.music_note,
-                        LocalFilter.ALBUM to R.drawable.album,
-                        LocalFilter.ARTIST to R.drawable.person,
-                        LocalFilter.PLAYLIST to R.drawable.queue_music,
-                    ),
+            FrostSoulUnderlineTabBar(
+                tabs = localFilterTabs.map { it.second },
+                selectedIndex = selectedFilterIndex,
+                onSelected = { index ->
+                    localFilterTabs.getOrNull(index)?.first?.let { viewModel.filter.value = it }
+                },
+                showBottomDivider = true,
             )
         }
 

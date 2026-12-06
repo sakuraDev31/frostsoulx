@@ -43,17 +43,9 @@ fun IntelligenceConsoleScreen(
     viewModel: IntelligenceConsoleViewModel = hiltViewModel(),
 ) {
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Intelligence Console") },
-                navigationIcon = {
-                    IconButton(onClick = { navController.navigateUp() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-            )
-        },
+    FrostSoulSettingsScaffold(
+        title = "Intelligence Console",
+        onBack = { navController.navigateUp() },
     ) { padding ->
         IntelligenceConsoleContent(snapshot, Modifier.padding(padding))
     }

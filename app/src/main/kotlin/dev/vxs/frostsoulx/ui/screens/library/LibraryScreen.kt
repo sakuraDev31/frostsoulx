@@ -9,6 +9,7 @@ package dev.vxs.frostsoulx.ui.screens.library
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -31,11 +32,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,8 +47,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,6 +60,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -64,9 +70,11 @@ import androidx.core.graphics.toColorInt
 import androidx.navigation.NavController
 import kotlinx.coroutines.launch
 import dev.vxs.frostsoulx.LocalDatabase
+import dev.vxs.frostsoulx.LocalPlayerConnection
 import dev.vxs.frostsoulx.R
 import dev.vxs.frostsoulx.constants.AppBarHeight
 import dev.vxs.frostsoulx.constants.ChipSortTypeKey
+import dev.vxs.frostsoulx.constants.HomeLibraryGlassBackgroundKey
 import dev.vxs.frostsoulx.constants.LibraryFilter
 import dev.vxs.frostsoulx.constants.ShowSpotifyPlaylistsKey
 import dev.vxs.frostsoulx.constants.ShowTagsInLibraryKey
@@ -74,17 +82,23 @@ import dev.vxs.frostsoulx.db.entities.TagEntity
 import dev.vxs.frostsoulx.ui.component.TagsManagementDialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulCalmTheme
+import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTabItem
 import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTheme
-import dev.vxs.frostsoulx.ui.frostsoul.frostSoulCalmScreenBackground
+import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulUnderlineTabBar
+import dev.vxs.frostsoulx.ui.frostsoul.frostSoulMaterialGlassBackground
+import dev.vxs.frostsoulx.ui.frostsoul.rememberDynamicGlassTint
 import dev.vxs.frostsoulx.utils.rememberEnumPreference
 import dev.vxs.frostsoulx.utils.rememberPreference
-import dev.vxs.frostsoulx.ui.premium.PremiumSegmentedTabs
 
 internal val LibraryHeaderContentPadding = 12.dp
 internal val LibraryPullToRefreshIndicatorOffset = 0.dp
 
 @Composable
 fun LibraryScreen(navController: NavController) {
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
+    val (glassBackgroundEnabled) = rememberPreference(HomeLibraryGlassBackgroundKey, defaultValue = true)
+    val dynamicGlassTint = rememberDynamicGlassTint(mediaMetadata)
     val defaultFilter by rememberEnumPreference(ChipSortTypeKey, LibraryFilter.LIBRARY)
     val database = LocalDatabase.current
     val (selectedTagIds, onSelectedTagIdsChange) = rememberPlaylistTagFilterState(database)
@@ -127,12 +141,17 @@ fun LibraryScreen(navController: NavController) {
         ) { libraryFilters.size }
 
     FrostSoulCalmTheme {
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .frostSoulCalmScreenBackground(),
-        ) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .frostSoulMaterialGlassBackground(
+                    enabled = glassBackgroundEnabled,
+                    tintPrimary = dynamicGlassTint.primary,
+                    tintTertiary = dynamicGlassTint.tertiary,
+                    tintSecondary = dynamicGlassTint.secondary,
+                ),
+    ) {
 
         Column(
             modifier =
@@ -151,23 +170,26 @@ fun LibraryScreen(navController: NavController) {
                 }
             }
 
-            PremiumSegmentedTabs(
-                    labels = libraryFilters.map { filter ->
-                        when (filter) {
-                            LibraryFilter.LIBRARY -> stringResource(R.string.filter_library)
-                            LibraryFilter.PLAYLISTS -> stringResource(R.string.playlists)
-                            LibraryFilter.SPOTIFY -> stringResource(R.string.spotify_playlists)
-                            LibraryFilter.SONGS -> stringResource(R.string.songs)
-                            LibraryFilter.ARTISTS -> stringResource(R.string.artists)
-                            LibraryFilter.ALBUMS -> stringResource(R.string.albums)
-                        }
-                    },
-                    selectedIndex = pagerState.currentPage,
-                    onSelected = { page ->
-                        coroutineScope.launch { pagerState.animateScrollToPage(page) }
-                    },
-                    modifier = Modifier.padding(top = FrostSoulTheme.spacing.micro, bottom = FrostSoulTheme.spacing.small),
-                )
+            LibraryTextTabs(
+                labels = libraryFilters.map { filter ->
+                    when (filter) {
+                        LibraryFilter.LIBRARY -> stringResource(R.string.filter_library)
+                        LibraryFilter.PLAYLISTS -> stringResource(R.string.playlists)
+                        LibraryFilter.SPOTIFY -> stringResource(R.string.spotify_playlists)
+                        LibraryFilter.SONGS -> stringResource(R.string.songs)
+                        LibraryFilter.ARTISTS -> stringResource(R.string.artists)
+                        LibraryFilter.ALBUMS -> stringResource(R.string.albums)
+                    }
+                },
+                selectedIndex = pagerState.currentPage,
+                onSelected = { page ->
+                    coroutineScope.launch { pagerState.animateScrollToPage(page) }
+                },
+                modifier = Modifier.padding(
+                    top = FrostSoulTheme.spacing.micro,
+                    bottom = FrostSoulTheme.spacing.small,
+                ),
+            )
 
             Box(
                 modifier =
@@ -269,7 +291,23 @@ fun LibraryScreen(navController: NavController) {
             }
         }
     }
+    }
 }
+
+@Composable
+private fun LibraryTextTabs(
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelected: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tabs = remember(labels) { labels.map { FrostSoulTabItem(label = it) } }
+    FrostSoulUnderlineTabBar(
+        tabs = tabs,
+        selectedIndex = selectedIndex,
+        onSelected = onSelected,
+        modifier = modifier,
+    )
 }
 
 @Composable

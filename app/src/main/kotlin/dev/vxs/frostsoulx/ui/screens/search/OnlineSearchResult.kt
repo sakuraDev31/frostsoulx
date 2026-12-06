@@ -9,6 +9,9 @@ package dev.vxs.frostsoulx.ui.screens.search
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -63,6 +67,8 @@ import dev.vxs.frostsoulx.LocalPlayerAwareWindowInsets
 import dev.vxs.frostsoulx.LocalPlayerConnection
 import dev.vxs.frostsoulx.R
 import dev.vxs.frostsoulx.constants.AppBarHeight
+import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTabItem
+import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulUnderlineTabBar
 import dev.vxs.frostsoulx.extensions.togglePlayPause
 import dev.vxs.frostsoulx.innertube.YouTube.SearchFilter.Companion.FILTER_ALBUM
 import dev.vxs.frostsoulx.innertube.YouTube.SearchFilter.Companion.FILTER_ARTIST
@@ -79,7 +85,6 @@ import dev.vxs.frostsoulx.innertube.models.YTItem
 import dev.vxs.frostsoulx.innertube.pages.SearchSummary
 import dev.vxs.frostsoulx.models.toMediaMetadata
 import dev.vxs.frostsoulx.playback.queues.YouTubeQueue
-import dev.vxs.frostsoulx.ui.component.ChipsRow
 import dev.vxs.frostsoulx.ui.component.EmptyPlaceholder
 import dev.vxs.frostsoulx.ui.component.LocalMenuState
 import dev.vxs.frostsoulx.ui.component.YouTubeListItem
@@ -263,6 +268,17 @@ fun OnlineSearchResult(
         )
     }
 
+    val searchFilterTabs = listOf(
+        null to FrostSoulTabItem(stringResource(R.string.filter_all), R.drawable.search),
+        FILTER_SONG to FrostSoulTabItem(stringResource(R.string.filter_songs), R.drawable.music_note),
+        FILTER_VIDEO to FrostSoulTabItem(stringResource(R.string.filter_videos), R.drawable.slow_motion_video),
+        FILTER_ALBUM to FrostSoulTabItem(stringResource(R.string.filter_albums), R.drawable.album),
+        FILTER_ARTIST to FrostSoulTabItem(stringResource(R.string.filter_artists), R.drawable.person),
+        FILTER_COMMUNITY_PLAYLIST to FrostSoulTabItem(stringResource(R.string.filter_community_playlists), R.drawable.queue_music),
+        FILTER_FEATURED_PLAYLIST to FrostSoulTabItem(stringResource(R.string.filter_featured_playlists), R.drawable.playlist_play),
+    )
+    val selectedFilterIndex = searchFilterTabs.indexOfFirst { it.first == searchFilter }.coerceAtLeast(0)
+
     Column(
         modifier =
             Modifier
@@ -271,43 +287,21 @@ fun OnlineSearchResult(
     ) {
         Surface(
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            shadowElevation = 1.dp,
-            modifier =
-                Modifier
-                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top).add(WindowInsets(top = AppBarHeight)))
-                    .fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            ChipsRow(
-                chips =
-                    listOf(
-                        null to stringResource(R.string.filter_all),
-                        FILTER_SONG to stringResource(R.string.filter_songs),
-                        FILTER_VIDEO to stringResource(R.string.filter_videos),
-                        FILTER_ALBUM to stringResource(R.string.filter_albums),
-                        FILTER_ARTIST to stringResource(R.string.filter_artists),
-                        FILTER_COMMUNITY_PLAYLIST to stringResource(R.string.filter_community_playlists),
-                        FILTER_FEATURED_PLAYLIST to stringResource(R.string.filter_featured_playlists),
-                    ),
-                currentValue = searchFilter,
-                onValueUpdate = {
-                    if (viewModel.filter.value != it) {
-                        viewModel.filter.value = it
-                    }
-                    coroutineScope.launch {
-                        lazyListState.animateScrollToItem(0)
-                    }
+            FrostSoulUnderlineTabBar(
+                tabs = searchFilterTabs.map { it.second },
+                selectedIndex = selectedFilterIndex,
+                onSelected = { index ->
+                    val filter = searchFilterTabs.getOrNull(index)?.first
+                    if (viewModel.filter.value != filter) viewModel.filter.value = filter
+                    coroutineScope.launch { lazyListState.animateScrollToItem(0) }
                 },
-                icons =
-                    mapOf(
-                        null to R.drawable.search,
-                        FILTER_SONG to R.drawable.music_note,
-                        FILTER_VIDEO to R.drawable.slow_motion_video,
-                        FILTER_ALBUM to R.drawable.album,
-                        FILTER_ARTIST to R.drawable.person,
-                        FILTER_COMMUNITY_PLAYLIST to R.drawable.queue_music,
-                        FILTER_FEATURED_PLAYLIST to R.drawable.playlist_play,
-                    ),
+                showBottomDivider = true,
+                modifier =
+                    Modifier
+                        .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top).add(WindowInsets(top = AppBarHeight)))
+                        .fillMaxWidth(),
             )
         }
 
