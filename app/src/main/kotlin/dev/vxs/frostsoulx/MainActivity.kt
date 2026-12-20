@@ -279,6 +279,7 @@ import dev.vxs.frostsoulx.ui.component.TopSearch
 import dev.vxs.frostsoulx.ui.component.TvNavigationRail
 import dev.vxs.frostsoulx.ui.component.rememberBottomSheetState
 import dev.vxs.frostsoulx.ui.component.shimmer.ShimmerTheme
+import dev.vxs.frostsoulx.ui.frostsoul.rememberFrostSoulDynamicAccent
 import dev.vxs.frostsoulx.ui.menu.YouTubeSongMenu
 import dev.vxs.frostsoulx.ui.player.BottomSheetPlayer
 import dev.vxs.frostsoulx.ui.screens.LOGIN_URL_ARGUMENT
@@ -1708,13 +1709,14 @@ class MainActivity : ComponentActivity() {
                                                                 overflow = TextOverflow.Ellipsis,
                                                             )
                                                             if (brandNameX.isNotEmpty()) {
+                                                                val brandXColor = rememberFrostSoulDynamicAccent()
                                                                 Text(
                                                                     text = brandNameX,
                                                                     style = MaterialTheme.typography.titleLarge.copy(
                                                                         fontWeight = FontWeight.Black,
                                                                         fontSize = 25.sp,
                                                                         letterSpacing = 0.5.sp,
-                                                                        color = MaterialTheme.colorScheme.primary,
+                                                                        color = brandXColor,
                                                                     ),
                                                                     modifier = Modifier
                                                                         .padding(start = 1.dp)

@@ -13,6 +13,7 @@ import com.google.common.collect.ImmutableList
 import dev.vxs.frostsoulx.constants.QuickPicksDisplayMode
 import dev.vxs.frostsoulx.db.entities.LocalItem
 import dev.vxs.frostsoulx.db.entities.Song
+import dev.vxs.frostsoulx.innertube.models.AlbumItem
 import dev.vxs.frostsoulx.innertube.models.PlaylistItem
 import dev.vxs.frostsoulx.library.LibraryTopMix
 import dev.vxs.frostsoulx.innertube.pages.HomePage
@@ -46,6 +47,7 @@ data class HomeUiState(
     val offlineMixes: ImmutableList<LibraryTopMix>,
     val similarRecommendations: ImmutableList<SimilarRecommendation>,
     val accountPlaylists: ImmutableList<PlaylistItem>,
+    val newReleases: ImmutableList<AlbumItem> = ImmutableList.of(),
     val homePage: HomePage?,
     val selectedChip: HomePage.Chip?,
     val accountName: String,

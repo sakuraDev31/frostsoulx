@@ -36,8 +36,11 @@ import dev.vxs.frostsoulx.constants.AccountChannelHandleKey
 import dev.vxs.frostsoulx.constants.AccountEmailKey
 import dev.vxs.frostsoulx.constants.AccountNameKey
 import dev.vxs.frostsoulx.constants.DataSyncIdKey
+import dev.vxs.frostsoulx.constants.ContentCountryKey
+import dev.vxs.frostsoulx.constants.CountryCodeToName
 import dev.vxs.frostsoulx.constants.HideExplicitKey
 import dev.vxs.frostsoulx.constants.HideVideoKey
+import dev.vxs.frostsoulx.constants.SYSTEM_DEFAULT
 import dev.vxs.frostsoulx.constants.InnerTubeCookieKey
 import dev.vxs.frostsoulx.constants.QuickPicks
 import dev.vxs.frostsoulx.constants.QuickPicksDisplayMode
@@ -56,6 +59,7 @@ import dev.vxs.frostsoulx.home.HomeUiState
 import dev.vxs.frostsoulx.home.ObserveHomePresentationPreferencesUseCase
 import dev.vxs.frostsoulx.innertube.YouTube
 import dev.vxs.frostsoulx.innertube.models.AccountChannel
+import dev.vxs.frostsoulx.innertube.models.AlbumItem
 import dev.vxs.frostsoulx.innertube.models.PlaylistItem
 import dev.vxs.frostsoulx.innertube.models.SongItem
 import dev.vxs.frostsoulx.innertube.models.WatchEndpoint
@@ -163,6 +167,7 @@ private data class HomeRemoteContent(
 private data class HomeContent(
     val local: HomeLocalContent,
     val remote: HomeRemoteContent,
+    val newReleases: List<AlbumItem>,
     val selectedChip: HomePage.Chip?,
     val isChipLoading: Boolean,
     val chipLoadFailed: Boolean,
@@ -181,6 +186,7 @@ private data class HomeContent(
                 local.offlineMixes.isNotEmpty() ||
                 remote.similarRecommendations.isNotEmpty() ||
                 remote.accountPlaylists.isNotEmpty() ||
+                newReleases.isNotEmpty() ||
                 remote.homePage?.sections?.any { it.items.isNotEmpty() } == true
 }
 
@@ -252,6 +258,7 @@ private data class HomeStateInputs(
                 offlineMixes = ImmutableList.copyOf(content.local.offlineMixes),
                 similarRecommendations = ImmutableList.copyOf(similarRecommendations),
                 accountPlaylists = ImmutableList.copyOf(content.remote.accountPlaylists),
+                newReleases = ImmutableList.copyOf(content.newReleases),
                 homePage = content.remote.homePage,
                 selectedChip = content.selectedChip,
                 accountName = content.remote.accountName,
@@ -306,6 +313,7 @@ class HomeViewModel
         private val keepListening = MutableStateFlow<List<LocalItem>?>(null)
         private val similarRecommendations = MutableStateFlow<List<SimilarRecommendation>?>(null)
         private val accountPlaylists = MutableStateFlow<List<PlaylistItem>?>(null)
+        private val newReleases = MutableStateFlow<List<AlbumItem>>(emptyList())
         private val homePage = MutableStateFlow<HomePage?>(null)
         private val selectedChip = MutableStateFlow<HomePage.Chip?>(null)
         private val isChipLoading = MutableStateFlow(false)
@@ -391,13 +399,15 @@ class HomeViewModel
             combine(
                 localContent,
                 remoteContent,
+                newReleases,
                 combine(selectedChip, isChipLoading, chipLoadFailed) { chip, loading, failed ->
                     Triple(chip, loading, failed)
                 },
-            ) { localContent, remoteContent, chipState ->
+            ) { localContent, remoteContent, regionalNewReleases, chipState ->
                 HomeContent(
                     local = localContent,
                     remote = remoteContent,
+                    newReleases = regionalNewReleases,
                     selectedChip = chipState.first,
                     isChipLoading = chipState.second,
                     chipLoadFailed = chipState.third,
@@ -789,6 +799,8 @@ class HomeViewModel
                             }
                         }
                     }
+
+                    launch { loadNewReleases() }
                 }
 
                 updateAllLocalItems()
@@ -1395,6 +1407,39 @@ class HomeViewModel
             }
         }
 
+        private suspend fun loadNewReleases() {
+            try {
+                val configuredCountry = context.dataStore.get(ContentCountryKey, SYSTEM_DEFAULT)
+                val resolvedCountry =
+                    configuredCountry.takeIf { it != SYSTEM_DEFAULT && it in CountryCodeToName }
+                        ?: java.util.Locale.getDefault().country.takeIf { it in CountryCodeToName }
+                        ?: "US"
+                if (YouTube.locale.gl != resolvedCountry) {
+                    YouTube.locale = YouTube.locale.copy(gl = resolvedCountry)
+                }
+                val fetched = withTimeoutOrNull(10_000L) {
+                    YouTube.newReleaseAlbums().getOrNull()
+                } ?: return
+                val blockedArtistIds = database.getBlockedArtistIds().toSet()
+                val aiContentFilterPolicy = loadAiContentFilterPolicy()
+                val filtered =
+                    filterAiContent(
+                        fetched
+                            .filterExplicit(context.dataStore.get(HideExplicitKey, false))
+                            .filterVideo(context.dataStore.get(HideVideoKey, false))
+                            .filterBlockedArtists(blockedArtistIds),
+                        aiContentFilterPolicy,
+                    ).distinctBy { it.id }
+                if (filtered.isNotEmpty()) {
+                    newReleases.value = filtered
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                reportException(e)
+            }
+        }
+
         private fun currentRecommendationContext(): RecommendationContext {
             val now = java.time.LocalDateTime.now()
             return RecommendationContext(
@@ -1482,6 +1527,16 @@ class HomeViewModel
                     .collectLatest {
                         isLoading.filter { loading -> !loading }.first()
                         load()
+                    }
+            }
+
+            viewModelScope.launch(Dispatchers.IO) {
+                context.dataStore.data
+                    .map { it[ContentCountryKey] ?: SYSTEM_DEFAULT }
+                    .distinctUntilChanged()
+                    .drop(1)
+                    .collectLatest {
+                        loadNewReleases()
                     }
             }
 

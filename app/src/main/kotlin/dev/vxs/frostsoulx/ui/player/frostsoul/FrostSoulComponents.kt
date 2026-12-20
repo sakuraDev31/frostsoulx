@@ -256,22 +256,25 @@ internal fun FSAlbumArt(
     val labelArtFraction = PlayerLayoutTokens.TurntableLabelArtSize.value / cardSize
 
     Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .aspectRatio(1f)
-            .shadow(elevation = 26.dp, shape = cardShape, clip = false)
-            .clip(cardShape)
-            .background(
-                // Deck plate: lifted off pure black so the whole card reads as a distinct panel
-                // sitting on the page instead of melting into it. The page background behind it
-                // is itself near-black, so contrast has to come from the card's own floor tone
-                // and a crisper border rather than from the page ever going lighter.
-                Brush.linearGradient(
-                    colors = listOf(Color(0xFF23252A), Color(0xFF17191D), Color(0xFF111216)),
-                ),
-            )
-            .border(1.dp, Color.White.copy(alpha = 0.10f), cardShape),
+        modifier = modifier.aspectRatio(1f),
     ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .shadow(elevation = 26.dp, shape = cardShape, clip = false)
+                .clip(cardShape)
+                .background(
+                    // Deck plate: lifted off pure black so the whole card reads as a distinct panel
+                    // sitting on the page instead of melting into it. The page background behind it
+                    // is itself near-black, so contrast has to come from the card's own floor tone
+                    // and a crisper border rather than from the page ever going lighter.
+                    Brush.linearGradient(
+                        colors = listOf(Color(0xFF23252A), Color(0xFF17191D), Color(0xFF111216)),
+                    ),
+                )
+                .border(1.dp, Color.White.copy(alpha = 0.10f), cardShape),
+        ) {
         // Matte neutral deck, as in the reference; atmosphere belongs behind the player,
         // not in a second full-size blurred artwork layer inside the turntable.
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -476,256 +479,7 @@ internal fun FSAlbumArt(
             }
         }
 
-        // ── Tonearm ──────────────────────────────────────────────────────────────────────
-        // Geometry is written as fractions of the deck card, so the whole assembly scales with
-        // whatever width the player page hands us. Two states, matching the reference deck:
-        //   playing → the stylus sits on the GROOVES (never over the label artwork);
-        //   stopped → the arm swings OUTWARD to the right and parks on its rest post.
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val deck = size.minDimension
-            // Every component uses deck units, including widths, so compact decks cannot clip.
-            fun armPx(dp: Float) = deck * dp / cardSize
-            val pivot = Offset(size.width * 0.89f, size.height * 0.12f)
-            // Playing-state stylus target: in the outer third of the groove band, lower-right.
-            // The shorter reach keeps the arm proportional on narrow phones instead of stretched.
-            val playingNeedle = Offset(size.width * 0.79f, size.height * 0.76f)
-            val armVector = playingNeedle - pivot
-            val armSpan = hypot(armVector.x.toDouble(), armVector.y.toDouble()).toFloat()
-            if (armSpan <= 0f) return@Canvas
-            val armUnit = Offset(armVector.x / armSpan, armVector.y / armSpan)
-            // Screen-space perpendicular pointing outward, toward the deck's right edge.
-            val armNormal = Offset(armUnit.y, -armUnit.x)
-
-            // Reference 2: near-vertical shaft, a short J bend, and a tangent-aligned cartridge.
-            val headUnit = Offset(-0.48f, 0.8772685f)
-            val headDegrees = (atan2(headUnit.y.toDouble(), headUnit.x.toDouble()) * 180.0 / PI).toFloat()
-            val headshellSize = armPx(PlayerLayoutTokens.TurntableHeadshellSize.value)
-            val headLength = headshellSize * 1.85f
-            val joint = playingNeedle - headUnit * headLength
-            val control1 = pivot + Offset(0f, deck * 0.36f)
-            val control2 = joint - headUnit * (deck * 0.14f)
-
-            fun rotatedAround(point: Offset, about: Offset, degrees: Float): Offset {
-                val radians = degrees * PI.toFloat() / 180f
-                val dx = point.x - about.x
-                val dy = point.y - about.y
-                val c = cos(radians)
-                val s = sin(radians)
-                return Offset(about.x + dx * c - dy * s, about.y + dx * s + dy * c)
-            }
-
-            // Rest post: derived from the parked arm angle, so the headshell always lands on it.
-            val pegCenter = rotatedAround(playingNeedle, pivot, TonearmParkedDegrees)
-            drawCircle(
-                color = Color.Black.copy(alpha = 0.45f),
-                radius = armPx(PlayerLayoutTokens.TurntableRestPegSize.value) * 0.78f,
-                center = pegCenter,
-            )
-            drawCircle(
-                brush = Brush.linearGradient(
-                    colors = listOf(Color(0xFF6C6C76), Color(0xFF232329)),
-                    start = Offset(pegCenter.x, pegCenter.y - armPx(PlayerLayoutTokens.TurntableRestPegSize.value)),
-                    end = Offset(pegCenter.x, pegCenter.y + armPx(PlayerLayoutTokens.TurntableRestPegSize.value)),
-                ),
-                radius = armPx(PlayerLayoutTokens.TurntableRestPegSize.value) / 2f,
-                center = pegCenter,
-            )
-            drawCircle(
-                color = Color.Black.copy(alpha = 0.55f),
-                radius = armPx(PlayerLayoutTokens.TurntableRestPegSize.value) * 0.24f,
-                center = pegCenter,
-            )
-
-            // Static mount block the arm is bolted onto.
-            val baseRadius = armPx(32f) / 2f
-            drawCircle(
-                color = Color.Black.copy(alpha = 0.50f),
-                radius = baseRadius * 1.06f,
-                center = Offset(pivot.x, pivot.y + armPx(2f)),
-            )
-            drawCircle(
-                brush = Brush.linearGradient(
-                    colors = listOf(Color(0xFF3A3A42), Color(0xFF121216)),
-                    start = Offset(pivot.x - baseRadius, pivot.y - baseRadius),
-                    end = Offset(pivot.x + baseRadius, pivot.y + baseRadius),
-                ),
-                radius = baseRadius,
-                center = pivot,
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.10f),
-                radius = baseRadius,
-                center = pivot,
-                style = Stroke(width = armPx(1f)),
-            )
-
-            withTransform({ rotate(tonearmAngle, pivot) }) {
-                val tubeBrush = Brush.linearGradient(
-                    colors = listOf(Color(0xFFB9BAC2), Color(0xFF6E6F78), Color(0xFF2A2A30)),
-                    start = pivot,
-                    end = joint,
-                )
-
-                // Counterweight barrel hanging off the back of the arm.
-                val weightCenter = pivot - Offset(0f, deck * 0.068f)
-                val weightLength = armPx(PlayerLayoutTokens.TurntableCounterweightSize.value) * 1.5f
-                val weightWidth = armPx(PlayerLayoutTokens.TurntableCounterweightSize.value)
-                drawLine(
-                    brush = tubeBrush,
-                    start = pivot,
-                    end = weightCenter,
-                    strokeWidth = armPx(3.2f),
-                    cap = StrokeCap.Round,
-                )
-                withTransform({ rotate(0f, weightCenter) }) {
-                    drawRoundRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(Color(0xFFCFD0D8), Color(0xFF7A7B85), Color(0xFF31313A)),
-                            start = Offset(weightCenter.x - weightWidth / 2f, weightCenter.y),
-                            end = Offset(weightCenter.x + weightWidth / 2f, weightCenter.y),
-                        ),
-                        topLeft = Offset(
-                            weightCenter.x - weightWidth / 2f,
-                            weightCenter.y - weightLength / 2f,
-                        ),
-                        size = Size(weightWidth, weightLength),
-                        cornerRadius = CornerRadius(weightWidth * 0.32f),
-                    )
-                    // Machined rings on the weight.
-                    for (ridge in -1..1) {
-                        val ridgeY = weightCenter.y + ridge * weightLength * 0.24f
-                        drawLine(
-                            color = Color.Black.copy(alpha = 0.32f),
-                            start = Offset(weightCenter.x - weightWidth / 2f, ridgeY),
-                            end = Offset(weightCenter.x + weightWidth / 2f, ridgeY),
-                            strokeWidth = armPx(1f),
-                        )
-                    }
-                }
-
-                // Main tube: a gentle J, straight off the pivot then curving back to the
-                // headshell, drawn as shadow + body + specular highlight.
-                val tubePath = Path().apply {
-                    val c1 = control1
-                    val c2 = control2
-                    moveTo(pivot.x, pivot.y)
-                    cubicTo(c1.x, c1.y, c2.x, c2.y, joint.x, joint.y)
-                }
-                val tubeShadowPath = Path().apply {
-                    val o = armNormal * (armPx(1.6f))
-                    val c1 = control1 + o
-                    val c2 = control2 + o
-                    moveTo(pivot.x + o.x, pivot.y + o.y)
-                    cubicTo(c1.x, c1.y, c2.x, c2.y, joint.x + o.x, joint.y + o.y)
-                }
-                val tubeHighlightPath = Path().apply {
-                    val o = armNormal * (-armPx(1.3f))
-                    val c1 = control1 + o
-                    val c2 = control2 + o
-                    moveTo(pivot.x + o.x, pivot.y + o.y)
-                    cubicTo(c1.x, c1.y, c2.x, c2.y, joint.x + o.x, joint.y + o.y)
-                }
-                drawPath(
-                    path = tubeShadowPath,
-                    color = Color.Black.copy(alpha = 0.45f),
-                    style = Stroke(width = armPx(5.8f), cap = StrokeCap.Round),
-                )
-                drawPath(
-                    path = tubePath,
-                    brush = tubeBrush,
-                    style = Stroke(width = armPx(4.6f), cap = StrokeCap.Round),
-                )
-                drawPath(
-                    path = tubeHighlightPath,
-                    color = Color.White.copy(alpha = 0.30f),
-                    style = Stroke(width = armPx(0.9f), cap = StrokeCap.Round),
-                )
-
-                // Pivot bearing on top of the tube root.
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF4E4E58), Color(0xFF0E0E12)),
-                        center = pivot,
-                        radius = armPx(PlayerLayoutTokens.TurntableTonearmMountSize.value) / 2f,
-                    ),
-                    radius = armPx(PlayerLayoutTokens.TurntableTonearmMountSize.value) / 2f,
-                    center = pivot,
-                )
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.18f),
-                    radius = armPx(PlayerLayoutTokens.TurntableTonearmMountSize.value) / 2f,
-                    center = pivot,
-                    style = Stroke(width = armPx(1f)),
-                )
-                drawCircle(
-                    color = Color(0xFF17171C),
-                    radius = armPx(PlayerLayoutTokens.TurntableTonearmMountSize.value) * 0.22f,
-                    center = pivot,
-                )
-
-                // Headshell + cartridge block at the tip, aligned with the arm.
-                val headCenter = Offset(
-                    (joint.x + playingNeedle.x) / 2f,
-                    (joint.y + playingNeedle.y) / 2f,
-                )
-                withTransform({ rotate(headDegrees - 90f, headCenter) }) {
-                    val headWidth = headshellSize
-                    drawRoundRect(
-                        color = Color.Black.copy(alpha = 0.42f),
-                        topLeft = Offset(
-                            headCenter.x - headWidth / 2f + armPx(1.2f),
-                            headCenter.y - headLength / 2f + armPx(1.2f),
-                        ),
-                        size = Size(headWidth, headLength),
-                        cornerRadius = CornerRadius(headWidth * 0.42f),
-                    )
-                    drawRoundRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(Color(0xFF43434C), Color(0xFF141418)),
-                            start = Offset(headCenter.x - headWidth / 2f, headCenter.y),
-                            end = Offset(headCenter.x + headWidth / 2f, headCenter.y),
-                        ),
-                        topLeft = Offset(
-                            headCenter.x - headWidth / 2f,
-                            headCenter.y - headLength / 2f,
-                        ),
-                        size = Size(headWidth, headLength),
-                        cornerRadius = CornerRadius(headWidth * 0.42f),
-                    )
-                    drawLine(
-                        color = Color.White.copy(alpha = 0.22f),
-                        start = Offset(headCenter.x - headWidth * 0.28f, headCenter.y - headLength * 0.36f),
-                        end = Offset(headCenter.x - headWidth * 0.28f, headCenter.y + headLength * 0.30f),
-                        strokeWidth = armPx(1f),
-                        cap = StrokeCap.Round,
-                    )
-                }
-
-                // Stylus: a short spike off the headshell, lit only while it tracks a groove.
-                val stylusTip = playingNeedle + headUnit * (deck * 0.009f)
-                drawLine(
-                    color = Color(0xFF0E0E12),
-                    start = playingNeedle,
-                    end = stylusTip,
-                    strokeWidth = armPx(2.2f),
-                    cap = StrokeCap.Round,
-                )
-                drawCircle(
-                    color = if (isPlaying) Color(0xFFD9F3F7) else Color(0xFF7C848A),
-                    radius = armPx(1.5f),
-                    center = stylusTip,
-                )
-                if (isPlaying) {
-                    drawCircle(
-                        color = Color(0xFFD9F3F7).copy(alpha = 0.20f),
-                        radius = armPx(3.5f),
-                        center = stylusTip,
-                    )
-                }
-            }
-        }
-
-        // Source badge in the deck corner.
+        // Source badge in the deck corner (kept inside the clipped deck card).
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier.align(Alignment.BottomEnd).padding(14.dp).size(36.dp)
@@ -739,6 +493,398 @@ internal fun FSAlbumArt(
                 tint = FrostSoulTheme.colors.accentBright,
                 modifier = Modifier.size(17.dp),
             )
+        }
+        }
+
+        // ── Tonearm (QQ Music reference style) ───────────────────────────────────────────
+        // Drawn unclipped over the deck card so the ribbed brushed-chrome counterweight peeks
+        // cleanly past the top-right corner. Features: soft oval base pad, matte pearl-white
+        // concentric gimbal cap, slender chrome shaft with smooth J-bend collar, pearl-white
+        // rounded capsule headshell, and a delicate angled stylus resting on the outer grooves.
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val deck = size.minDimension
+            fun armPx(dp: Float) = deck * dp / cardSize
+            fun rotatedAround(point: Offset, about: Offset, degrees: Float): Offset {
+                val radians = degrees * PI.toFloat() / 180f
+                val dx = point.x - about.x
+                val dy = point.y - about.y
+                val c = cos(radians)
+                val s = sin(radians)
+                return Offset(about.x + dx * c - dy * s, about.y + dx * s + dy * c)
+            }
+
+            // Pivot in the upper-right corner; shaft tilts gently clockwise (~10.5 deg) so the
+            // counterweight leans outward above the corner while the rod tracks the outer rim.
+            val pivot = Offset(size.width * 0.915f, size.height * 0.145f)
+            val shaftAngleDeg = 10.5f
+            val shaftRad = shaftAngleDeg * PI.toFloat() / 180f
+            val shaftUnit = Offset(-sin(shaftRad), cos(shaftRad))
+            val shaftNormal = Offset(cos(shaftRad), sin(shaftRad)) // points right-down
+
+            val shaftLength = deck * 0.545f
+            val elbow = pivot + shaftUnit * shaftLength
+
+            // Smooth bend into the tangent-aligned pearl-white capsule headshell.
+            val headUnit = Offset(-0.70710677f, 0.70710677f) // down-left (~135 deg)
+            val headDegrees = (atan2(headUnit.y.toDouble(), headUnit.x.toDouble()) * 180.0 / PI).toFloat()
+            val headPerp = Offset(0.70710677f, 0.70710677f) // down-right (~45 deg)
+            val headLength = deck * 0.106f
+            val headWidth = deck * 0.066f
+            val joint = elbow + headUnit * (deck * 0.068f)
+            val headCenter = joint + headUnit * (headLength * 0.42f)
+
+            val control1 = elbow - shaftUnit * (deck * 0.01f)
+            val control2 = joint - headUnit * (deck * 0.03f)
+
+            val shadowOffset = Offset(armPx(3.0f), armPx(3.6f))
+            val padRadius = armPx(42f) / 2f
+
+            // Subtle static gimbal rest pad (frosted pearl-grey rounded vertical pill).
+            val padWidth = padRadius * 2.15f
+            val padHeight = padRadius * 3.10f
+            val padTopLeft = Offset(pivot.x - padWidth / 2f, pivot.y - padRadius * 0.92f)
+            drawRoundRect(
+                color = Color.Black.copy(alpha = 0.24f),
+                topLeft = padTopLeft + Offset(armPx(2.0f), armPx(3.5f)),
+                size = Size(padWidth, padHeight),
+                cornerRadius = CornerRadius(padWidth * 0.5f),
+            )
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color(0xFFECEFF3).copy(alpha = 0.26f), Color(0xFFD5DAE1).copy(alpha = 0.12f)),
+                    startY = padTopLeft.y,
+                    endY = padTopLeft.y + padHeight,
+                ),
+                topLeft = padTopLeft,
+                size = Size(padWidth, padHeight),
+                cornerRadius = CornerRadius(padWidth * 0.5f),
+            )
+
+            // Rest peg derived from the parked arm angle so the capsule always lands cleanly.
+            val pegCenter = rotatedAround(headCenter, pivot, TonearmParkedDegrees)
+            drawCircle(
+                color = Color.Black.copy(alpha = 0.30f),
+                radius = armPx(PlayerLayoutTokens.TurntableRestPegSize.value) * 0.62f,
+                center = pegCenter + Offset(armPx(1.0f), armPx(1.4f)),
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFFF3F5F8), Color(0xFFC5CBD3)),
+                    center = pegCenter,
+                    radius = armPx(PlayerLayoutTokens.TurntableRestPegSize.value) * 0.44f,
+                ),
+                radius = armPx(PlayerLayoutTokens.TurntableRestPegSize.value) * 0.44f,
+                center = pegCenter,
+            )
+
+            withTransform({ rotate(tonearmAngle, pivot) }) {
+                // 1) Rear shaft stub + ribbed brushed-chrome counterweight barrel.
+                val stubEnd = pivot - shaftUnit * (deck * 0.088f)
+                val weightCenter = pivot - shaftUnit * (deck * 0.126f)
+                val weightWidth = deck * 0.086f
+                val weightLength = deck * 0.068f
+                val capWidth = weightWidth * 0.72f
+                val capLength = weightLength * 0.28f
+
+                // Soft shadow under rear stub & counterweight.
+                drawLine(
+                    color = Color.Black.copy(alpha = 0.30f),
+                    start = pivot + shadowOffset,
+                    end = stubEnd + shadowOffset,
+                    strokeWidth = armPx(6.8f),
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color(0xFF4F545C), Color(0xFFECEFF3), Color(0xFF9EA4AE), Color(0xFF2D3036)),
+                        start = pivot - shaftNormal * armPx(3.2f),
+                        end = pivot + shaftNormal * armPx(3.2f),
+                    ),
+                    start = pivot,
+                    end = stubEnd,
+                    strokeWidth = armPx(5.6f),
+                    cap = StrokeCap.Round,
+                )
+
+                withTransform({ rotate(shaftAngleDeg, weightCenter) }) {
+                    // Counterweight drop shadow.
+                    drawRoundRect(
+                        color = Color.Black.copy(alpha = 0.28f),
+                        topLeft = Offset(
+                            weightCenter.x - weightWidth / 2f + armPx(3.0f),
+                            weightCenter.y - weightLength / 2f + armPx(3.8f),
+                        ),
+                        size = Size(weightWidth, weightLength),
+                        cornerRadius = CornerRadius(armPx(2.8f)),
+                    )
+                    // Lower & upper stepped chrome caps.
+                    val capBrush = Brush.horizontalGradient(
+                        colorStops = arrayOf(
+                            0.00f to Color(0xFF3E4249),
+                            0.20f to Color(0xFFDDE1E7),
+                            0.38f to Color(0xFFFFFFFF),
+                            0.62f to Color(0xFFB4BAC3),
+                            0.85f to Color(0xFF464B53),
+                            1.00f to Color(0xFF7D838D),
+                        ),
+                        startX = weightCenter.x - capWidth / 2f,
+                        endX = weightCenter.x + capWidth / 2f,
+                    )
+                    drawRoundRect(
+                        brush = capBrush,
+                        topLeft = Offset(
+                            weightCenter.x - capWidth / 2f,
+                            weightCenter.y - weightLength / 2f - capLength * 0.72f,
+                        ),
+                        size = Size(capWidth, capLength),
+                        cornerRadius = CornerRadius(armPx(2.0f)),
+                    )
+                    drawRoundRect(
+                        brush = capBrush,
+                        topLeft = Offset(
+                            weightCenter.x - capWidth / 2f,
+                            weightCenter.y + weightLength / 2f - capLength * 0.28f,
+                        ),
+                        size = Size(capWidth, capLength),
+                        cornerRadius = CornerRadius(armPx(2.0f)),
+                    )
+                    // Main brushed metallic counterweight drum.
+                    drawRoundRect(
+                        brush = Brush.horizontalGradient(
+                            colorStops = arrayOf(
+                                0.00f to Color(0xFF2B2E34),
+                                0.14f to Color(0xFFC2C7D0),
+                                0.30f to Color(0xFFFFFFFF),
+                                0.48f to Color(0xFFDFE3E9),
+                                0.68f to Color(0xFF8C929C),
+                                0.86f to Color(0xFF34383F),
+                                1.00f to Color(0xFF6B717A),
+                            ),
+                            startX = weightCenter.x - weightWidth / 2f,
+                            endX = weightCenter.x + weightWidth / 2f,
+                        ),
+                        topLeft = Offset(
+                            weightCenter.x - weightWidth / 2f,
+                            weightCenter.y - weightLength / 2f,
+                        ),
+                        size = Size(weightWidth, weightLength),
+                        cornerRadius = CornerRadius(armPx(2.4f)),
+                    )
+                    // Machined dark groove rings framing the drum collar.
+                    for (grooveFrac in floatArrayOf(-0.24f, 0.24f)) {
+                        val gy = weightCenter.y + weightLength * grooveFrac
+                        drawLine(
+                            color = Color(0xFF1F2227).copy(alpha = 0.72f),
+                            start = Offset(weightCenter.x - weightWidth / 2f, gy),
+                            end = Offset(weightCenter.x + weightWidth / 2f, gy),
+                            strokeWidth = armPx(1.5f),
+                        )
+                    }
+                    // Thin white specular rim along top & bottom shoulders.
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.55f),
+                        start = Offset(weightCenter.x - weightWidth * 0.44f, weightCenter.y - weightLength * 0.46f),
+                        end = Offset(weightCenter.x + weightWidth * 0.44f, weightCenter.y - weightLength * 0.46f),
+                        strokeWidth = armPx(0.8f),
+                    )
+                }
+
+                // 2) Straight slender chrome shaft + smooth curved J-bend into headshell collar.
+                val tubePath = Path().apply {
+                    moveTo(pivot.x, pivot.y)
+                    lineTo(elbow.x, elbow.y)
+                    cubicTo(control1.x, control1.y, control2.x, control2.y, joint.x, joint.y)
+                }
+                val tubeShadowPath = Path().apply {
+                    moveTo(pivot.x + shadowOffset.x, pivot.y + shadowOffset.y)
+                    lineTo(elbow.x + shadowOffset.x, elbow.y + shadowOffset.y)
+                    cubicTo(
+                        control1.x + shadowOffset.x,
+                        control1.y + shadowOffset.y,
+                        control2.x + shadowOffset.x,
+                        control2.y + shadowOffset.y,
+                        joint.x + shadowOffset.x,
+                        joint.y + shadowOffset.y,
+                    )
+                }
+                val hiOffset = shaftNormal * (-armPx(1.1f))
+                val tubeHighlightPath = Path().apply {
+                    moveTo(pivot.x + hiOffset.x, pivot.y + hiOffset.y)
+                    lineTo(elbow.x + hiOffset.x, elbow.y + hiOffset.y)
+                    cubicTo(
+                        control1.x + hiOffset.x,
+                        control1.y + hiOffset.y,
+                        control2.x + hiOffset.x,
+                        control2.y + hiOffset.y,
+                        joint.x + hiOffset.x,
+                        joint.y + hiOffset.y,
+                    )
+                }
+                // Soft wide shadow under chrome shaft.
+                drawPath(
+                    path = tubeShadowPath,
+                    color = Color.Black.copy(alpha = 0.28f),
+                    style = Stroke(width = armPx(5.2f), cap = StrokeCap.Round),
+                )
+                // Dark steel base outline for crisp chrome depth.
+                drawPath(
+                    path = tubePath,
+                    color = Color(0xFF3E434B),
+                    style = Stroke(width = armPx(4.8f), cap = StrokeCap.Round),
+                )
+                // Bright polished chrome rod body.
+                drawPath(
+                    path = tubePath,
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color(0xFFCFD4DC), Color(0xFFF6F8FB), Color(0xFFAAB0BA)),
+                        start = pivot,
+                        end = joint,
+                    ),
+                    style = Stroke(width = armPx(3.6f), cap = StrokeCap.Round),
+                )
+                // Specular white reflection streak running down the rod.
+                drawPath(
+                    path = tubeHighlightPath,
+                    color = Color.White.copy(alpha = 0.72f),
+                    style = Stroke(width = armPx(1.0f), cap = StrokeCap.Round),
+                )
+
+                // Dark metallic collar ring connecting the curved tube to the white headshell.
+                val collarStart = joint - headUnit * armPx(5.5f)
+                val collarEnd = joint + headUnit * armPx(2.0f)
+                drawLine(
+                    color = Color(0xFF262A30),
+                    start = collarStart,
+                    end = collarEnd,
+                    strokeWidth = armPx(6.6f),
+                    cap = StrokeCap.Butt,
+                )
+                drawLine(
+                    color = Color(0xFFE3E6EC),
+                    start = collarStart + headPerp * (-armPx(1.4f)),
+                    end = collarEnd + headPerp * (-armPx(1.4f)),
+                    strokeWidth = armPx(1.8f),
+                    cap = StrokeCap.Round,
+                )
+
+                // 3) Matte pearl-white circular gimbal cap with concentric inner groove ring.
+                val gimbalRadius = armPx(34f) / 2f
+                drawCircle(
+                    color = Color.Black.copy(alpha = 0.28f),
+                    radius = gimbalRadius * 1.04f,
+                    center = pivot + Offset(armPx(1.5f), armPx(3.0f)),
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFFFFFFFF), Color(0xFFF2F4F7), Color(0xFFDADEE5)),
+                        center = pivot - Offset(gimbalRadius * 0.25f, gimbalRadius * 0.25f),
+                        radius = gimbalRadius * 1.35f,
+                    ),
+                    radius = gimbalRadius,
+                    center = pivot,
+                )
+                drawCircle(
+                    color = Color(0xFF9EA5AF).copy(alpha = 0.40f),
+                    radius = gimbalRadius,
+                    center = pivot,
+                    style = Stroke(width = armPx(0.9f)),
+                )
+                // Inner recessed circular dial ring.
+                drawCircle(
+                    color = Color(0xFFBFC5CE).copy(alpha = 0.72f),
+                    radius = gimbalRadius * 0.62f,
+                    center = pivot,
+                    style = Stroke(width = armPx(1.2f)),
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFFFFFFFF), Color(0xFFEAECEF)),
+                        center = pivot - Offset(gimbalRadius * 0.14f, gimbalRadius * 0.14f),
+                        radius = gimbalRadius * 0.75f,
+                    ),
+                    radius = gimbalRadius * 0.56f,
+                    center = pivot,
+                )
+
+                // 4) Delicate angled stylus / needle extending from the capsule onto the grooves.
+                val needleRoot = headCenter + headPerp * (headWidth * 0.22f) + headUnit * (headLength * 0.18f)
+                val needleTip = needleRoot + headPerp * (deck * 0.052f)
+                drawLine(
+                    color = Color.Black.copy(alpha = 0.26f),
+                    start = needleRoot + Offset(armPx(1.2f), armPx(2.0f)),
+                    end = needleTip + Offset(armPx(1.2f), armPx(2.0f)),
+                    strokeWidth = armPx(3.6f),
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color(0xFFDDE2E8), Color(0xFFF6F8FA), Color(0xFFB5BCC6)),
+                        start = needleRoot,
+                        end = needleTip,
+                    ),
+                    start = needleRoot,
+                    end = needleTip,
+                    strokeWidth = armPx(3.2f),
+                    cap = StrokeCap.Round,
+                )
+                if (isPlaying) {
+                    drawCircle(
+                        color = Color(0xFFD9F3F7).copy(alpha = 0.26f),
+                        radius = armPx(3.6f),
+                        center = needleTip,
+                    )
+                }
+
+                // 5) Pearl-white rounded capsule headshell (QQ Music iconic style).
+                withTransform({ rotate(headDegrees - 90f, headCenter) }) {
+                    // Soft drop shadow beneath capsule.
+                    drawRoundRect(
+                        color = Color.Black.copy(alpha = 0.30f),
+                        topLeft = Offset(
+                            headCenter.x - headWidth / 2f + armPx(1.8f),
+                            headCenter.y - headLength / 2f + armPx(2.8f),
+                        ),
+                        size = Size(headWidth, headLength),
+                        cornerRadius = CornerRadius(headWidth * 0.5f),
+                    )
+                    // Smooth matte pearl-white capsule body.
+                    drawRoundRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(Color(0xFFFFFFFF), Color(0xFFF1F3F6), Color(0xFFDCE0E7)),
+                            start = Offset(headCenter.x - headWidth / 2f, headCenter.y - headLength / 2f),
+                            end = Offset(headCenter.x + headWidth / 2f, headCenter.y + headLength / 2f),
+                        ),
+                        topLeft = Offset(
+                            headCenter.x - headWidth / 2f,
+                            headCenter.y - headLength / 2f,
+                        ),
+                        size = Size(headWidth, headLength),
+                        cornerRadius = CornerRadius(headWidth * 0.5f),
+                    )
+                    // Subtle metallic rim.
+                    drawRoundRect(
+                        color = Color(0xFF9EA5AF).copy(alpha = 0.35f),
+                        topLeft = Offset(
+                            headCenter.x - headWidth / 2f,
+                            headCenter.y - headLength / 2f,
+                        ),
+                        size = Size(headWidth, headLength),
+                        cornerRadius = CornerRadius(headWidth * 0.5f),
+                        style = Stroke(width = armPx(0.8f)),
+                    )
+                    // Tiny recessed dot pin near the rear of the capsule (matching reference).
+                    drawCircle(
+                        color = Color(0xFF9098A4).copy(alpha = 0.55f),
+                        radius = headWidth * 0.12f,
+                        center = Offset(headCenter.x, headCenter.y - headLength * 0.18f),
+                    )
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.85f),
+                        radius = headWidth * 0.06f,
+                        center = Offset(headCenter.x - headWidth * 0.02f, headCenter.y - headLength * 0.20f),
+                    )
+                }
+            }
         }
     }
 }

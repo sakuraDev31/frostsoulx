@@ -20,8 +20,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import dev.vxs.frostsoulx.aicontentfilter.FilterAiContentUseCase
 import dev.vxs.frostsoulx.aicontentfilter.LoadAiContentFilterPolicyUseCase
+import dev.vxs.frostsoulx.constants.ContentCountryKey
+import dev.vxs.frostsoulx.constants.CountryCodeToName
 import dev.vxs.frostsoulx.constants.HideExplicitKey
 import dev.vxs.frostsoulx.constants.HideVideoKey
+import dev.vxs.frostsoulx.constants.SYSTEM_DEFAULT
 import dev.vxs.frostsoulx.db.MusicDatabase
 import dev.vxs.frostsoulx.extensions.filterBlockedArtists
 import dev.vxs.frostsoulx.innertube.YouTube
@@ -83,6 +86,14 @@ class NewReleaseViewModel
             viewModelScope.launch(Dispatchers.IO) {
                 _uiState.value = NewReleaseUiState.Loading
                 try {
+                    val configuredCountry = context.dataStore.get(ContentCountryKey, SYSTEM_DEFAULT)
+                    val resolvedCountry =
+                        configuredCountry.takeIf { it != SYSTEM_DEFAULT && it in CountryCodeToName }
+                            ?: java.util.Locale.getDefault().country.takeIf { it in CountryCodeToName }
+                            ?: "US"
+                    if (YouTube.locale.gl != resolvedCountry) {
+                        YouTube.locale = YouTube.locale.copy(gl = resolvedCountry)
+                    }
                     val albums = YouTube.newReleaseAlbums().getOrThrow()
                     val blockedArtistIds = database.getBlockedArtistIds().toSet()
                     val aiContentFilterPolicy = loadAiContentFilterPolicy()

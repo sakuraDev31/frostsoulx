@@ -318,21 +318,22 @@ internal fun FrostSoulHomeFeed(
         (fromOnline + uiState.accountPlaylists).distinctBy { it.id }.take(4)
     }
 
-    // Use only real album payloads from the Home response. The shelf intentionally
-    // stays compact (5–6 cards) so it remains a quick discovery row on phones.
-    val newReleases = remember(uiState.homePage) {
-        val sections = uiState.homePage?.sections.orEmpty()
-        val preferred = sections
-            .filter { section ->
-                section.title.contains("new release", ignoreCase = true) ||
-                    section.title.contains("latest", ignoreCase = true) ||
-                    section.title.contains("album", ignoreCase = true) ||
-                    section.title.contains("single", ignoreCase = true)
-            }
-            .flatMap { it.items }
-            .filterIsInstance<AlbumItem>()
-        val fallback = sections.flatMap { it.items }.filterIsInstance<AlbumItem>()
-        (preferred + fallback).distinctBy { it.id }.take(6)
+    // Use region-wise new releases from YouTube.newReleaseAlbums() (same source as NewReleaseScreen).
+    // Only fall back to explicit "new release" / "latest release" Home sections when offline/unavailable.
+    val newReleases = remember(uiState.newReleases, uiState.homePage) {
+        if (uiState.newReleases.isNotEmpty()) {
+            uiState.newReleases.distinctBy { it.id }.take(10)
+        } else {
+            uiState.homePage?.sections.orEmpty()
+                .filter { section ->
+                    section.title.contains("new release", ignoreCase = true) ||
+                        section.title.contains("latest release", ignoreCase = true)
+                }
+                .flatMap { it.items }
+                .filterIsInstance<AlbumItem>()
+                .distinctBy { it.id }
+                .take(10)
+        }
     }
 
     // Some Home responses include songs alongside a playlist card. Preserve those

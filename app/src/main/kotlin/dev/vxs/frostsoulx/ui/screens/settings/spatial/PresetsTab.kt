@@ -318,11 +318,11 @@ fun PresetsTab(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(SpatialAudioTokens.RowGap),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        // 48dp leading tonal circle
+                        // 40dp leading tonal circle (keeps extra horizontal width for preset/IR names)
                         Surface(
-                            modifier = Modifier.size(48.dp),
+                            modifier = Modifier.size(40.dp),
                             shape = CircleShape,
                             color = if (isUsingThisPreset) MaterialTheme.colorScheme.primaryContainer else SpatialAudioTokens.SurfaceContainerHigh,
                         ) {
@@ -331,28 +331,39 @@ fun PresetsTab(
                                     painter = painterResource(R.drawable.bookmark),
                                     contentDescription = null,
                                     tint = if (isUsingThisPreset) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(24.dp),
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
                         }
 
-                        // Preset name, date, based on
+                        // Preset name (full width, up to 2 lines), then Custom IR badge + date/subtitle
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
+                            Text(
+                                text = preset.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val subtitle = buildString {
+                                append(formattedDate)
+                                if (preset.customIrPresetId.isBlank()) {
+                                    if (preset.basedOn.isNotBlank()) {
+                                        append(" · ")
+                                        append(preset.basedOn)
+                                    } else {
+                                        append(" · ")
+                                        append(preset.roomPreset.label)
+                                    }
+                                }
+                            }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Text(
-                                    text = preset.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
                                 if (preset.customIrPresetId.isNotBlank()) {
                                     Surface(
                                         shape = SpatialAudioTokens.PillShape,
@@ -362,28 +373,21 @@ fun PresetsTab(
                                             text = "Custom IR",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            maxLines = 1,
+                                            softWrap = false,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                         )
                                     }
                                 }
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
                             }
-                            val subtitle = buildString {
-                                append(formattedDate)
-                                if (preset.basedOn.isNotBlank()) {
-                                    append(" · based on ")
-                                    append(preset.basedOn)
-                                } else {
-                                    append(" · ")
-                                    append(preset.roomPreset.label)
-                                }
-                            }
-                            Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
                         }
 
                         // Use / Using pill button
@@ -395,12 +399,14 @@ fun PresetsTab(
                                     containerColor = MaterialTheme.colorScheme.primary,
                                     contentColor = MaterialTheme.colorScheme.onPrimary,
                                 ),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                                modifier = Modifier.height(36.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.height(34.dp),
                             ) {
                                 Text(
                                     text = "Using ✓",
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
                         } else {
@@ -410,13 +416,15 @@ fun PresetsTab(
                                 border = ButtonDefaults.outlinedButtonBorder.copy(
                                     width = SpatialAudioTokens.StrokeHairline,
                                 ),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                                modifier = Modifier.height(36.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                modifier = Modifier.height(34.dp),
                             ) {
                                 Text(
                                     text = "Use",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
                         }
@@ -425,7 +433,7 @@ fun PresetsTab(
                         Box {
                             IconButton(
                                 onClick = { menuExpanded = true },
-                                modifier = Modifier.size(36.dp),
+                                modifier = Modifier.size(32.dp),
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.more_vert),
