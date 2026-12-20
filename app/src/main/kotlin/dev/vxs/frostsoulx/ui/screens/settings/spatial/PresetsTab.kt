@@ -74,6 +74,7 @@ fun PresetsTab(
     presets: List<ImmersiveAudioPreset>,
     currentControls: ImmersiveControls,
     activeEffectName: String?,
+    activeIrPresetId: String = "",
     onApplyPreset: (ImmersiveAudioPreset) -> Unit,
     onSaveCurrentAsPreset: (name: String) -> Unit,
     onRenamePreset: (index: Int, newName: String) -> Unit,
@@ -291,18 +292,23 @@ fun PresetsTab(
                     sdf.format(Date(preset.createdAt))
                 }
 
-                val isUsingThisPreset = remember(preset, currentControls) {
-                    preset.intensity == currentControls.intensity &&
-                        preset.roomPreset == currentControls.roomPreset &&
-                        preset.roomMix == currentControls.roomMix &&
-                        preset.stereoWidth == currentControls.stereoWidth &&
-                        preset.bassWidth == currentControls.bassWidth &&
-                        preset.bassGainDb == currentControls.bassGainDb &&
-                        preset.outputGainDb == currentControls.outputGainDb &&
-                        preset.azimuth == currentControls.azimuth &&
-                        preset.elevation == currentControls.elevation &&
-                        preset.distance == currentControls.distance &&
-                        preset.orbitEnabled == currentControls.orbitEnabled
+                val isUsingThisPreset = remember(preset, currentControls, activeIrPresetId) {
+                    if (preset.customIrPresetId.isNotBlank()) {
+                        activeIrPresetId == preset.customIrPresetId
+                    } else {
+                        activeIrPresetId.isBlank() &&
+                            preset.intensity == currentControls.intensity &&
+                            preset.roomPreset == currentControls.roomPreset &&
+                            preset.roomMix == currentControls.roomMix &&
+                            preset.stereoWidth == currentControls.stereoWidth &&
+                            preset.bassWidth == currentControls.bassWidth &&
+                            preset.bassGainDb == currentControls.bassGainDb &&
+                            preset.outputGainDb == currentControls.outputGainDb &&
+                            preset.azimuth == currentControls.azimuth &&
+                            preset.elevation == currentControls.elevation &&
+                            preset.distance == currentControls.distance &&
+                            preset.orbitEnabled == currentControls.orbitEnabled
+                    }
                 }
 
                 SpatialCard(

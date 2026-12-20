@@ -1,8 +1,6 @@
 package dev.vxs.frostsoulx.ui.screens.settings
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -14,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -134,21 +134,40 @@ fun SpatialAudioScreen(navController: NavController) {
 
     // Tab state (0: Effects, 1: My presets, 2: Equalizer), persisted in DataStore
     var selectedTab by remember { mutableIntStateOf(preferences?.get(SpatialActiveTabKey) ?: 0) }
+    val pagerState = rememberPagerState(initialPage = selectedTab.coerceIn(0, 2)) { 3 }
     LaunchedEffect(preferences?.get(SpatialActiveTabKey)) {
         preferences?.get(SpatialActiveTabKey)?.let { savedTab ->
-            if (savedTab in 0..2) selectedTab = savedTab
+            if (savedTab in 0..2 && savedTab != selectedTab) {
+                selectedTab = savedTab
+                if (pagerState.currentPage != savedTab) {
+                    pagerState.scrollToPage(savedTab)
+                }
+            }
+        }
+    }
+    LaunchedEffect(pagerState.settledPage) {
+        if (pagerState.settledPage != selectedTab) {
+            selectedTab = pagerState.settledPage
+            context.dataStore.edit { it[SpatialActiveTabKey] = pagerState.settledPage }
         }
     }
 
     fun selectTab(tabIndex: Int) {
-        selectedTab = tabIndex
+        val target = tabIndex.coerceIn(0, 2)
+        selectedTab = target
         scope.launch {
-            context.dataStore.edit { it[SpatialActiveTabKey] = tabIndex }
+            context.dataStore.edit { it[SpatialActiveTabKey] = target }
+        }
+        scope.launch {
+            if (pagerState.currentPage != target) {
+                pagerState.animateScrollToPage(target)
+            }
         }
     }
 
-    // Active Effect ID & Favorites persisted
+    // Active Effect ID, Active Custom IR ID & Favorites persisted
     val activeEffectId = preferences?.get(SpatialActiveEffectIdKey) ?: "studio"
+    val activeIrPresetId = preferences?.get(ConvolverActiveIrPresetKey).orEmpty()
     val favoriteEffectIds = preferences?.get(SpatialFavoriteEffectIdsKey) ?: emptySet()
     var movingSoundSpeed by remember { mutableFloatStateOf(preferences?.get(SpatialMovingSoundSpeedKey) ?: 1.0f) }
 
@@ -292,10 +311,10 @@ fun SpatialAudioScreen(navController: NavController) {
                                 .fillMaxWidth()
                                 .alpha(if (controls.enabled) 1.0f else SpatialAudioTokens.DisabledAlpha),
                         ) {
-                            Crossfade(
-                                targetState = selectedTab,
-                                animationSpec = tween(durationMillis = 300),
-                                label = "TabCrossfade",
+                            HorizontalPager(
+                                state = pagerState,
+                                userScrollEnabled = controls.enabled,
+                                modifier = Modifier.fillMaxSize(),
                             ) { tab ->
                                 when (tab) {
                                     0 -> EffectsTab(
@@ -311,6 +330,7 @@ fun SpatialAudioScreen(navController: NavController) {
                                         presets = savedPresets,
                                         currentControls = controls,
                                         activeEffectName = BuiltInSpatialEffects.firstOrNull { it.id == activeEffectId }?.name,
+                                        activeIrPresetId = activeIrPresetId,
                                         onApplyPreset = { preset ->
                                             updateControls(preset.toControls().copy(enabled = true))
                                             scope.launch {

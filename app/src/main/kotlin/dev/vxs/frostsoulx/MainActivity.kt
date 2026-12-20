@@ -111,6 +111,10 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -130,10 +134,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedback
@@ -2056,6 +2063,42 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                     .zIndex(10f),
                                         ) {
+                                            val navBlurFallbackColor =
+                                                (if (pureBlack) Color.Black else MaterialTheme.colorScheme.background).copy(alpha = 0.62f)
+                                            val navBlurInput = remember(frostSoulHazeState) { HazeInput.Sources(frostSoulHazeState) }
+                                            val navBlurStyle = remember(navBlurFallbackColor) {
+                                                HazeBlurStyle {
+                                                    blurRadius(26.dp)
+                                                    noiseFactor(0f)
+                                                    backgroundColor(Color.Transparent)
+                                                    fallbackColorEffect(HazeColorEffect.tint(navBlurFallbackColor))
+                                                }
+                                            }
+                                            // Full-width progressive blur beneath the floating nav bar so scrolling
+                                            // Home/Library content glides smoothly under the navigation chrome.
+                                            Box(
+                                                modifier =
+                                                    Modifier
+                                                        .align(Alignment.BottomCenter)
+                                                        .fillMaxWidth()
+                                                        .height(navSlideDistance)
+                                                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                                        .drawWithContent {
+                                                            drawContent()
+                                                            drawRect(
+                                                                brush = Brush.verticalGradient(
+                                                                    0.0f to Color.Transparent,
+                                                                    0.28f to Color.Black,
+                                                                    1.0f to Color.Black,
+                                                                ),
+                                                                blendMode = BlendMode.DstIn,
+                                                            )
+                                                        }
+                                                        .hazeBlur(
+                                                            input = navBlurInput,
+                                                            style = navBlurStyle,
+                                                        ),
+                                            )
                                             FloatingNavigationToolbar(
                                                 items = navigationItems,
                                                 pureBlack = pureBlack,

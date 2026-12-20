@@ -277,7 +277,7 @@ internal fun FrostSoulPlayer(
                     .windowInsetsPadding(
                         WindowInsets.systemBars.only(
                             if (isImmersiveStyle) {
-                                WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+                                WindowInsetsSides.Horizontal
                             } else {
                                 WindowInsetsSides.Top + WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
                             },
@@ -1746,6 +1746,7 @@ private fun FrostSoulArtworkBlurAlbumPage(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
+                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom))
                 .padding(bottom = PlayerLayoutTokens.ImmersiveControlsReserve),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -1896,6 +1897,7 @@ private fun FrostSoulArtworkBlurAlbumPage(
             onSeekDraggingChanged = onSeekDraggingChanged,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom))
                 .padding(horizontal = PlayerLayoutTokens.ImmersiveHorizontalPadding)
                 .padding(bottom = 12.dp),
         )
@@ -2434,6 +2436,7 @@ private fun FrostSoulRecommendationsPage(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
+            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom))
             .padding(top = 10.dp, bottom = 18.dp),
     ) {
         // Header & Rich Current Song Details Card

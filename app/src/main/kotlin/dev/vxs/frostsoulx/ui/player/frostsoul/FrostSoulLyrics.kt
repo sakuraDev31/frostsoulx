@@ -25,13 +25,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -44,15 +49,19 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.TextButton
 import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import dev.vxs.frostsoulx.constants.BlurRadiusKey
 import dev.vxs.frostsoulx.constants.GlassGrainIntensityKey
 import dev.vxs.frostsoulx.ui.frostsoul.FSIcon as Icon
 import dev.vxs.frostsoulx.ui.frostsoul.FSText as Text
 import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTheme
 import dev.vxs.frostsoulx.ui.frostsoul.LocalFrostSoulHazeState
+import dev.vxs.frostsoulx.ui.frostsoul.frostSoulBackdropBorder
 import dev.vxs.frostsoulx.ui.frostsoul.rememberFrostSoulDynamicAccent
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.Composable
@@ -65,13 +74,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -138,6 +151,10 @@ internal fun FSLyrics(
     val lines = document?.original?.lines.orEmpty()
     val currentIndex = syncState.currentLineIndex.takeIf { it in lines.indices } ?: -1
     val listState = rememberLazyListState()
+    val lyricsHazeState = rememberHazeState()
+    val bottomInset = with(LocalDensity.current) { WindowInsets.systemBars.getBottom(this).toDp() }
+    val (glassBlurRadius) = rememberPreference(BlurRadiusKey, defaultValue = 32f)
+    val bottomBlurRadius = glassBlurRadius.coerceIn(18f, 44f)
     val coroutineScope = rememberCoroutineScope()
     val translatorLanguages = remember(applicationContext) { TranslatorLanguages.load(applicationContext) }
     var languageMenuExpanded by remember(rawLyrics) { mutableStateOf(false) }
@@ -205,7 +222,9 @@ internal fun FSLyrics(
         if (lines.isEmpty()) {
             Column(
                 verticalArrangement = Arrangement.Center,
-                modifier = Modifier.fillMaxSize().padding(horizontal = LyricsHeaderPadding),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = PlayerLayoutTokens.MasterHorizontalPadding + LyricsHeaderPadding),
             ) {
                 Text(
                     text = if (rawLyrics.isNullOrBlank()) "Lyrics are unavailable for this track." else "Preparing synchronized lyrics for this track.",
@@ -222,11 +241,15 @@ internal fun FSLyrics(
                 )
             }
         } else {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hazeSource(lyricsHazeState),
+            ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(
-                        start = LyricsHeaderPadding,
-                        end = LyricsHeaderPadding,
+                        start = PlayerLayoutTokens.MasterHorizontalPadding + LyricsHeaderPadding,
+                        end = PlayerLayoutTokens.MasterHorizontalPadding + LyricsHeaderPadding,
                         top = 10.dp,
                         bottom = 10.dp,
                     ),
@@ -259,10 +282,10 @@ internal fun FSLyrics(
                     LazyColumn(
                         state = listState,
                         contentPadding = PaddingValues(
-                            start = PlayerLayoutTokens.LyricsTextStartInset,
-                            end = PlayerLayoutTokens.LyricsTextEndInset,
+                            start = PlayerLayoutTokens.MasterHorizontalPadding + PlayerLayoutTokens.LyricsTextStartInset,
+                            end = PlayerLayoutTokens.MasterHorizontalPadding + PlayerLayoutTokens.LyricsTextEndInset,
                             top = 4.dp,
-                            bottom = PlayerLayoutTokens.LyricsBottomControlsReserve,
+                            bottom = PlayerLayoutTokens.LyricsBottomControlsReserve + bottomInset,
                         ),
                         verticalArrangement = Arrangement.spacedBy(PlayerLayoutTokens.LyricsLineSpacing),
                         modifier = Modifier.fillMaxSize(),
@@ -292,23 +315,41 @@ internal fun FSLyrics(
             }
         }
 
-        // Ambient bottom gradient fade & blur shadow beneath the lyric utility tab bar
+        // Full-width progressive frosted blur fade beneath the floating utility pill so lyrics
+        // emerge smoothly from underneath the toggle bar without any hard-edged shadow box.
         Box(
             modifier =
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(144.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to Color.Transparent,
-                            0.45f to Color.Black.copy(alpha = 0.42f),
-                            1.0f to Color.Black.copy(alpha = 0.80f),
-                        ),
+                    .height(106.dp + bottomInset)
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0.0f to Color.Transparent,
+                                0.36f to Color.Black,
+                                1.0f to Color.Black,
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }
+                    .hazeBlur(
+                        input = remember(lyricsHazeState) { HazeInput.Sources(lyricsHazeState) },
+                        style = remember(bottomBlurRadius) {
+                            HazeBlurStyle {
+                                blurRadius(bottomBlurRadius.dp)
+                                noiseFactor(0f)
+                                backgroundColor(Color.Transparent)
+                                fallbackColorEffect(HazeColorEffect.tint(Color.Black.copy(alpha = 0.28f)))
+                            }
+                        },
                     ),
         )
 
         FrostSoulLyricsBottomControls(
+            lyricsHazeState = lyricsHazeState,
             onToggleLike = onToggleLike,
             onTogglePlayPause = onTogglePlayPause,
             onRefetchLyrics = onRefetchLyrics,
@@ -460,6 +501,7 @@ internal fun FSLyrics(
 
 @Composable
 private fun BoxScope.FrostSoulLyricsBottomControls(
+    lyricsHazeState: HazeState,
     onToggleLike: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onRefetchLyrics: () -> Unit,
@@ -478,60 +520,48 @@ private fun BoxScope.FrostSoulLyricsBottomControls(
     onOpenOffset: () -> Unit,
 ) {
     val dynamicAccent = rememberFrostSoulDynamicAccent()
-    val hazeState = LocalFrostSoulHazeState.current
     val (glassGrain) = rememberPreference(GlassGrainIntensityKey, defaultValue = 0.35f)
     val (glassBlurRadius) = rememberPreference(BlurRadiusKey, defaultValue = 32f)
     val safeGrain = glassGrain.coerceIn(0f, 1f)
-    val safeBlur = glassBlurRadius.coerceIn(0f, 64f)
-    val dockShape = RoundedCornerShape(32.dp)
+    val safeBlur = glassBlurRadius.coerceIn(12f, 64f)
+    val dockShape = RoundedCornerShape(29.dp)
     val playIconTint = if (dynamicAccent.luminance() > 0.5f) Color(0xFF121418) else Color.White
+    val hazeInput = remember(lyricsHazeState) { HazeInput.Sources(lyricsHazeState) }
+    val blurStyle = remember(safeBlur, safeGrain) {
+        HazeBlurStyle {
+            blurRadius(safeBlur.dp)
+            noiseFactor((safeGrain * 0.12f).coerceIn(0f, 0.12f))
+            backgroundColor(Color.Transparent)
+            fallbackColorEffect(HazeColorEffect.tint(Color(0xFF14161B).copy(alpha = 0.72f)))
+        }
+    }
 
-    // Redesigned frosted Material Glass utility dock with blurred shadow beneath it.
+    // Floating frosted glass pill matching FSNavigationBar so lyrics glide beneath it cleanly.
     Row(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
         modifier =
             Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 20.dp)
-                .shadow(
-                    elevation = 18.dp,
-                    shape = dockShape,
-                    clip = false,
-                    spotColor = dynamicAccent.copy(alpha = 0.30f),
-                    ambientColor = Color.Black.copy(alpha = 0.55f),
-                )
+                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom))
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .height(58.dp)
                 .clip(dockShape)
                 .hazeBlur(
-                    input = HazeInput.Sources(hazeState),
-                    style = HazeBlurStyle {
-                        blurRadius(safeBlur.dp)
-                        noiseFactor((safeGrain * 0.14f).coerceIn(0f, 0.14f))
-                        backgroundColor(Color.Transparent)
-                        fallbackColorEffect(HazeColorEffect.tint(Color(0xFF101218).copy(alpha = 0.84f)))
-                    },
+                    input = hazeInput,
+                    style = blurStyle,
                 )
                 .background(
-                    Brush.linearGradient(
+                    Brush.verticalGradient(
                         colors = listOf(
-                            Color(0xFF141720).copy(alpha = 0.80f),
-                            dynamicAccent.copy(alpha = 0.14f),
-                            Color(0xFF0E1016).copy(alpha = 0.88f),
+                            Color.White.copy(alpha = 0.10f),
+                            dynamicAccent.copy(alpha = 0.08f),
+                            Color.Black.copy(alpha = 0.24f),
                         ),
                     ),
                 )
-                .border(
-                    width = 1.dp,
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            dynamicAccent.copy(alpha = 0.42f),
-                            Color.White.copy(alpha = 0.24f),
-                            dynamicAccent.copy(alpha = 0.38f),
-                        ),
-                    ),
-                    shape = dockShape,
-                )
-                .padding(start = 8.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                .frostSoulBackdropBorder(dockShape)
+                .padding(horizontal = 6.dp, vertical = 4.dp),
     ) {
         LyricsActionButton(
             painter = painterResource(R.drawable.tune),
@@ -685,9 +715,9 @@ private fun LyricsActionButton(
     active: Boolean,
     accent: Color,
 ) {
-    val slotShape = RoundedCornerShape(22.dp)
+    val slotShape = RoundedCornerShape(23.dp)
     val fillAlpha = if (active) 0.18f else 0f
-    val borderAlpha = if (active) 0.40f else 0f
+    val borderAlpha = if (active) 0.42f else 0f
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -696,14 +726,14 @@ private fun LyricsActionButton(
                 .width(56.dp)
                 .clip(slotShape)
                 .background(accent.copy(alpha = fillAlpha), slotShape)
-                .border(0.8.dp, accent.copy(alpha = borderAlpha), slotShape)
+                .border(1.dp, accent.copy(alpha = borderAlpha), slotShape)
                 .clickable(
                     enabled = enabled,
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = onClick,
                 )
-                .padding(vertical = 6.dp),
+                .padding(vertical = 5.dp),
     ) {
         Icon(
             painter = painter,
@@ -728,13 +758,10 @@ private fun PremiumLyricsBackgroundContainer(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    // The page itself is full-bleed; the shared gutter is applied by the header and the
-    // lyric list separately so lyric text can hug the left edge without a nested inset
-    // pushing wrapped lines under the right side of the screen.
+    // Full-bleed container so bottom progressive blur reaches screen edges; horizontal
+    // gutter is applied directly to the header and lyric list.
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = PlayerLayoutTokens.MasterHorizontalPadding),
+        modifier = modifier.fillMaxSize(),
         content = content,
     )
 }
