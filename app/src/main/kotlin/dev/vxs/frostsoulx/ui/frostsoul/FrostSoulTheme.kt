@@ -33,6 +33,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PointMode
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Shape
@@ -832,6 +834,64 @@ fun Modifier.frostSoulMaterialGlassBackground(
         // 7. Micro-grain for authentic frosted glass texture
         val noiseCount = (24f + grainIntensity.coerceIn(0f, 1f) * 60f).roundToInt()
         val noiseAlpha = if (isLight) 0.018f else 0.028f
+        val noiseColor = if (isLight) Color.Black else Color.White
+        val noisePrimaryPoints = ArrayList<Offset>(noiseCount / 3 + 1)
+        val noiseSecondaryPoints = ArrayList<Offset>(noiseCount)
+        for (index in 0 until noiseCount) {
+            val pt = Offset(
+                x = ((index * 83 + 17) % 101) / 100f * w,
+                y = ((index * 47 + 29) % 97) / 96f * h,
+            )
+            if (index % 3 == 0) noisePrimaryPoints.add(pt) else noiseSecondaryPoints.add(pt)
+        }
+        val noisePrimaryColor = noiseColor.copy(alpha = noiseAlpha)
+        val noiseSecondaryColor = noiseColor.copy(alpha = noiseAlpha * 0.45f)
+        val noisePrimaryDiameter = 1.05f * 2f
+        val noiseSecondaryDiameter = 0.65f * 2f
+
+        // 8. Precompute orbital rings & strokes once per size/theme change
+        val ringRadii = floatArrayOf(maxDim * 0.18f, maxDim * 0.28f, maxDim * 0.40f, maxDim * 0.54f)
+        val counterRadii = floatArrayOf(maxDim * 0.22f, maxDim * 0.34f)
+        val strokeThin = Stroke(width = arcStrokeThin)
+        val strokeMedium = Stroke(width = arcStrokeMedium)
+
+        // 9. Precompute micro-dot lattice into 3 batched PointMode.Points tiers (zero hypot/allocs per frame)
+        val dotRadius = 0.95.dp.toPx()
+        val maxDotReach = maxDim * 0.62f
+        val dotBaseAlpha = if (isLight) 0.11f else 0.13f
+        val cols = (w / dotStep).toInt().coerceAtMost(24)
+        val rows = (h / dotStep).toInt().coerceAtMost(42)
+        val dotsLow = ArrayList<Offset>()
+        val dotsMid = ArrayList<Offset>()
+        val dotsHigh = ArrayList<Offset>()
+        for (row in 1 until rows) {
+            val y = row * dotStep
+            val stagger = if (row % 2 == 0) 0f else dotStep * 0.5f
+            for (col in 0..cols) {
+                val x = col * dotStep + stagger
+                if (x > w) continue
+                val distPrimary = hypot(x - patternFocal.x, y - patternFocal.y)
+                val distSecondary = hypot(x - secondaryFocal.x, y - secondaryFocal.y)
+                val proximity = maxOf(
+                    (1f - (distPrimary / maxDotReach)).coerceIn(0f, 1f),
+                    (1f - (distSecondary / (maxDotReach * 0.85f))).coerceIn(0f, 1f) * 0.85f,
+                )
+                if (proximity > 0.08f) {
+                    val pt = Offset(x, y)
+                    when {
+                        proximity < 0.36f -> dotsLow.add(pt)
+                        proximity < 0.68f -> dotsMid.add(pt)
+                        else -> dotsHigh.add(pt)
+                    }
+                }
+            }
+        }
+        val dotColorLow = patternTone.copy(alpha = 0.22f * 0.22f * dotBaseAlpha)
+        val dotColorMid = patternTone.copy(alpha = 0.52f * 0.52f * dotBaseAlpha)
+        val dotColorHigh = patternTone.copy(alpha = 0.84f * 0.84f * dotBaseAlpha)
+        val dotDiameterLow = dotRadius * (0.7f + 0.22f * 0.5f) * 2f
+        val dotDiameterMid = dotRadius * (0.7f + 0.52f * 0.5f) * 2f
+        val dotDiameterHigh = dotRadius * (0.7f + 0.84f * 0.5f) * 2f
 
         onDrawWithContent {
             // Draw ambient multi-stop dynamic Material auras & prism blend
@@ -841,67 +901,73 @@ fun Modifier.frostSoulMaterialGlassBackground(
             drawRect(brush = prismMixBrush)
 
             // Draw subtle Material orbital rings anchored cleanly behind chrome
-            val ringRadii = floatArrayOf(maxDim * 0.18f, maxDim * 0.28f, maxDim * 0.40f, maxDim * 0.54f)
-            ringRadii.forEachIndexed { idx, radius ->
+            for (idx in ringRadii.indices) {
                 drawCircle(
                     brush = orbitalArcBrush,
-                    radius = radius,
+                    radius = ringRadii[idx],
                     center = patternFocal,
-                    style = Stroke(width = if (idx % 2 == 0) arcStrokeMedium else arcStrokeThin),
+                    style = if (idx % 2 == 0) strokeMedium else strokeThin,
                 )
             }
-            val counterRadii = floatArrayOf(maxDim * 0.22f, maxDim * 0.34f)
-            counterRadii.forEach { radius ->
+            for (idx in counterRadii.indices) {
                 drawCircle(
                     brush = counterArcBrush,
-                    radius = radius,
+                    radius = counterRadii[idx],
                     center = secondaryFocal,
-                    style = Stroke(width = arcStrokeThin),
+                    style = strokeThin,
                 )
             }
 
-            // Draw subtle Material micro-dot lattice concentrated softly around focal glows
-            val dotRadius = 0.95.dp.toPx()
-            val maxDotReach = maxDim * 0.62f
-            val cols = (w / dotStep).toInt().coerceAtMost(24)
-            val rows = (h / dotStep).toInt().coerceAtMost(42)
-            for (row in 1 until rows) {
-                val y = row * dotStep
-                val stagger = if (row % 2 == 0) 0f else dotStep * 0.5f
-                for (col in 0..cols) {
-                    val x = col * dotStep + stagger
-                    if (x > w) continue
-                    val distPrimary = hypot(x - patternFocal.x, y - patternFocal.y)
-                    val distSecondary = hypot(x - secondaryFocal.x, y - secondaryFocal.y)
-                    val proximity = maxOf(
-                        (1f - (distPrimary / maxDotReach)).coerceIn(0f, 1f),
-                        (1f - (distSecondary / (maxDotReach * 0.85f))).coerceIn(0f, 1f) * 0.85f,
-                    )
-                    if (proximity > 0.08f) {
-                        val dotAlpha = proximity * proximity * (if (isLight) 0.11f else 0.13f)
-                        drawCircle(
-                            color = patternTone.copy(alpha = dotAlpha),
-                            radius = dotRadius * (0.7f + proximity * 0.5f),
-                            center = Offset(x, y),
-                        )
-                    }
-                }
+            // Draw batched micro-dot lattice (3 draw calls total)
+            if (dotsLow.isNotEmpty()) {
+                drawPoints(
+                    points = dotsLow,
+                    pointMode = PointMode.Points,
+                    color = dotColorLow,
+                    strokeWidth = dotDiameterLow,
+                    cap = StrokeCap.Round,
+                )
+            }
+            if (dotsMid.isNotEmpty()) {
+                drawPoints(
+                    points = dotsMid,
+                    pointMode = PointMode.Points,
+                    color = dotColorMid,
+                    strokeWidth = dotDiameterMid,
+                    cap = StrokeCap.Round,
+                )
+            }
+            if (dotsHigh.isNotEmpty()) {
+                drawPoints(
+                    points = dotsHigh,
+                    pointMode = PointMode.Points,
+                    color = dotColorHigh,
+                    strokeWidth = dotDiameterHigh,
+                    cap = StrokeCap.Round,
+                )
             }
 
             // Draw frosted glass veil and refraction sheen
             drawRect(brush = glassVeil)
             drawRect(brush = glassSheen)
 
-            // Scatter fine noise particles for authentic frosted glass feel
-            repeat(noiseCount) { index ->
-                val x = ((index * 83 + 17) % 101) / 100f * w
-                val y = ((index * 47 + 29) % 97) / 96f * h
-                drawCircle(
-                    color = (if (isLight) Color.Black else Color.White).copy(
-                        alpha = if (index % 3 == 0) noiseAlpha else noiseAlpha * 0.45f,
-                    ),
-                    radius = 0.45f + ((index % 3) * 0.3f),
-                    center = Offset(x, y),
+            // Draw batched fine noise particles (2 draw calls total)
+            if (noisePrimaryPoints.isNotEmpty()) {
+                drawPoints(
+                    points = noisePrimaryPoints,
+                    pointMode = PointMode.Points,
+                    color = noisePrimaryColor,
+                    strokeWidth = noisePrimaryDiameter,
+                    cap = StrokeCap.Round,
+                )
+            }
+            if (noiseSecondaryPoints.isNotEmpty()) {
+                drawPoints(
+                    points = noiseSecondaryPoints,
+                    pointMode = PointMode.Points,
+                    color = noiseSecondaryColor,
+                    strokeWidth = noiseSecondaryDiameter,
+                    cap = StrokeCap.Round,
                 )
             }
 

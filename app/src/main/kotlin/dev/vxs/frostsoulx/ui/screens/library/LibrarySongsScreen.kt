@@ -412,17 +412,23 @@ fun LibrarySongsScreen(
                 itemsIndexed(
                     items = filteredSongs,
                     key = { _, item -> item.item.song.id },
+                    contentType = { _, _ -> "song_item" },
                 ) { index, songWrapper ->
                     val song = songWrapper.item
                     val isActive = song.id == mediaMetadata?.id
 
                     // Issue 7: active song gets fully rounded shape + artwork-based color
                     // inactive songs use theme color and are more rounded than before
+                    val fallbackCardColor = MaterialTheme.colorScheme.primaryContainer
                     val activeCardColor =
-                        rememberArtworkCardColor(
-                            thumbnailUrl = song.song.thumbnailUrl,
-                            fallbackColor = MaterialTheme.colorScheme.primaryContainer,
-                        )
+                        if (isActive) {
+                            rememberArtworkCardColor(
+                                thumbnailUrl = song.song.thumbnailUrl,
+                                fallbackColor = fallbackCardColor,
+                            )
+                        } else {
+                            fallbackCardColor
+                        }
                     val inactiveCardColor = MaterialTheme.colorScheme.surfaceContainerLow
 
                     // Issue 6: divider between cards visible in pure black dark theme

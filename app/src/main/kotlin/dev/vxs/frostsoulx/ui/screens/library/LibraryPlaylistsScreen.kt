@@ -505,8 +505,12 @@ fun LibraryPlaylistsScreen(
                             state = reorderableState,
                             key = playlist.id,
                             modifier =
-                                Modifier.graphicsLayer {
-                                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                                if (showDragHandles) {
+                                    Modifier.graphicsLayer {
+                                        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                                    }
+                                } else {
+                                    Modifier
                                 },
                         ) {
                             PlaylistListCard(
@@ -618,16 +622,39 @@ private fun triggerPlaylistMenu(
     }
 }
 
+private const val ArtworkGradientCacheCapacity = 64
+
+private val ArtworkGradientCache =
+    object : LinkedHashMap<String, List<Color>>(ArtworkGradientCacheCapacity, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Color>>?): Boolean =
+            size > ArtworkGradientCacheCapacity
+    }
+
 @Composable
 fun rememberArtworkGradient(
     thumbnailUrl: String?,
     fallbackColor: Color = MaterialTheme.colorScheme.surfaceVariant,
 ): List<Color> {
     val context = LocalContext.current
-    var colors by remember(thumbnailUrl) { mutableStateOf(listOf(fallbackColor, fallbackColor.copy(alpha = 0.5f))) }
+    val fallbackArgb = fallbackColor.toArgb()
+    val cacheKey = if (thumbnailUrl.isNullOrBlank()) null else "$thumbnailUrl|$fallbackArgb"
+    var colors by remember(cacheKey, fallbackColor) {
+        mutableStateOf(
+            if (cacheKey != null) {
+                synchronized(ArtworkGradientCache) { ArtworkGradientCache[cacheKey] }
+                    ?: listOf(fallbackColor, fallbackColor.copy(alpha = 0.5f))
+            } else {
+                listOf(fallbackColor, fallbackColor.copy(alpha = 0.5f))
+            },
+        )
+    }
 
-    LaunchedEffect(thumbnailUrl) {
-        if (thumbnailUrl == null) return@LaunchedEffect
+    LaunchedEffect(cacheKey) {
+        if (cacheKey == null || thumbnailUrl == null) return@LaunchedEffect
+        synchronized(ArtworkGradientCache) { ArtworkGradientCache[cacheKey] }?.let { cached ->
+            colors = cached
+            return@LaunchedEffect
+        }
         val request =
             ImageRequest
                 .Builder(context)
@@ -637,9 +664,11 @@ fun rememberArtworkGradient(
                 .build()
 
         val result =
-            runCatching {
-                context.imageLoader.execute(request)
-            }.getOrNull()
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    context.imageLoader.execute(request)
+                }.getOrNull()
+            }
 
         if (result != null) {
             val bitmap = result.image?.toBitmap()
@@ -656,12 +685,17 @@ fun rememberArtworkGradient(
                 val extractedColors =
                     PlayerColorExtractor.extractGradientColors(
                         palette = palette,
-                        fallbackColor = fallbackColor.toArgb(),
+                        fallbackColor = fallbackArgb,
                     )
-                if (extractedColors.size >= 2) {
-                    colors = extractedColors
-                } else if (extractedColors.isNotEmpty()) {
-                    colors = listOf(extractedColors[0], extractedColors[0].copy(alpha = 0.5f))
+                val resolved =
+                    when {
+                        extractedColors.size >= 2 -> extractedColors
+                        extractedColors.isNotEmpty() -> listOf(extractedColors[0], extractedColors[0].copy(alpha = 0.5f))
+                        else -> listOf(fallbackColor, fallbackColor.copy(alpha = 0.5f))
+                    }
+                colors = resolved
+                synchronized(ArtworkGradientCache) {
+                    ArtworkGradientCache[cacheKey] = resolved
                 }
             }
         }

@@ -142,16 +142,20 @@ fun LibraryScreen(navController: NavController) {
 
     FrostSoulCalmTheme {
     Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .frostSoulMaterialGlassBackground(
-                    enabled = glassBackgroundEnabled,
-                    tintPrimary = dynamicGlassTint.primary,
-                    tintTertiary = dynamicGlassTint.tertiary,
-                    tintSecondary = dynamicGlassTint.secondary,
-                ),
+        modifier = Modifier.fillMaxSize(),
     ) {
+        Box(
+            modifier =
+                Modifier
+                    .matchParentSize()
+                    .graphicsLayer()
+                    .frostSoulMaterialGlassBackground(
+                        enabled = glassBackgroundEnabled,
+                        tintPrimary = dynamicGlassTint.primary,
+                        tintTertiary = dynamicGlassTint.tertiary,
+                        tintSecondary = dynamicGlassTint.secondary,
+                    ),
+        )
 
         Column(
             modifier =

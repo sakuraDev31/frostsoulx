@@ -23,6 +23,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -124,16 +125,22 @@ fun HomeScreen(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .frostSoulMaterialGlassBackground(
-                        enabled = glassBackgroundEnabled,
-                        tintPrimary = dynamicGlassTint.primary,
-                        tintTertiary = dynamicGlassTint.tertiary,
-                        tintSecondary = dynamicGlassTint.secondary,
-                    )
                     .then(
                         if (headerScrollConnection != null) Modifier.nestedScroll(headerScrollConnection) else Modifier,
                     ),
         ) {
+            Box(
+                modifier =
+                    Modifier
+                        .matchParentSize()
+                        .graphicsLayer()
+                        .frostSoulMaterialGlassBackground(
+                            enabled = glassBackgroundEnabled,
+                            tintPrimary = dynamicGlassTint.primary,
+                            tintTertiary = dynamicGlassTint.tertiary,
+                            tintSecondary = dynamicGlassTint.secondary,
+                        ),
+            )
             when (val state = screenState) {
                 HomeScreenState.Loading -> FrostSoulHomeLoading()
                 HomeScreenState.Empty -> FrostSoulHomeEmpty(onRetry = { viewModel.onAction(HomeAction.Refresh) })

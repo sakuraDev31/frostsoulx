@@ -3057,21 +3057,22 @@ private fun FrostSoulQueueRow(
 @Composable
 internal fun rememberFrostSoulPalette(artworkUrl: String?): FrostSoulPalette {
     val context = LocalContext.current
-    val paletteCache =
-        remember {
-            object : LinkedHashMap<String, FrostSoulPalette>(PaletteCacheCapacity, 0.75f, true) {
-                protected override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FrostSoulPalette>?): Boolean =
-                    size > PaletteCacheCapacity
-            }
-        }
-    var palette by remember(artworkUrl) { mutableStateOf(FrostSoulPalette.Default) }
+    var palette by remember(artworkUrl) {
+        mutableStateOf(
+            if (artworkUrl.isNullOrBlank()) {
+                FrostSoulPalette.Default
+            } else {
+                synchronized(FrostSoulPaletteCache) { FrostSoulPaletteCache[artworkUrl] } ?: FrostSoulPalette.Default
+            },
+        )
+    }
 
     LaunchedEffect(artworkUrl) {
         if (artworkUrl.isNullOrBlank()) {
             palette = FrostSoulPalette.Default
             return@LaunchedEffect
         }
-        paletteCache[artworkUrl]?.let {
+        synchronized(FrostSoulPaletteCache) { FrostSoulPaletteCache[artworkUrl] }?.let {
             palette = it
             return@LaunchedEffect
         }
@@ -3112,13 +3113,22 @@ internal fun rememberFrostSoulPalette(artworkUrl: String?): FrostSoulPalette {
             } catch (_: Exception) {
                 null
             }
-        palette = extracted ?: FrostSoulPalette.Default
-        paletteCache[artworkUrl] = palette
+        val resolved = extracted ?: FrostSoulPalette.Default
+        palette = resolved
+        synchronized(FrostSoulPaletteCache) {
+            FrostSoulPaletteCache[artworkUrl] = resolved
+        }
     }
     return palette
 }
 
-private const val PaletteCacheCapacity = 24
+private const val PaletteCacheCapacity = 32
+
+private val FrostSoulPaletteCache =
+    object : LinkedHashMap<String, FrostSoulPalette>(PaletteCacheCapacity, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FrostSoulPalette>?): Boolean =
+            size > PaletteCacheCapacity
+    }
 
 /** Only used when no artwork palette is available. */
 private val FrostSoulQueueFallbackAccent = Color(0xFF20B486)

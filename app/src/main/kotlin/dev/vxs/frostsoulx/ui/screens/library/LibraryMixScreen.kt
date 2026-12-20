@@ -333,7 +333,11 @@ fun LibraryMixScreen(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                items(recentSongs) { song ->
+                                items(
+                                    items = recentSongs,
+                                    key = { song -> "recent_${song.id}" },
+                                    contentType = { "recent_song" },
+                                ) { song ->
                                     val recentShape = RoundedCornerShape(18.dp)
                                     Column(
                                         modifier =

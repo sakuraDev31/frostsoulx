@@ -152,10 +152,10 @@ private fun FrostSoulSquareMediaCard(
     isCurrent: Boolean = false,
     isPlaying: Boolean = false,
     showOpenPlayBadge: Boolean = false,
+    dynamicAccent: Color = rememberFrostSoulDynamicAccent(),
 ) {
     val isLight = FrostSoulTheme.colors.background.luminance() > 0.5f
     val cardShape = RoundedCornerShape(StandardCardCorner)
-    val dynamicAccent = rememberFrostSoulDynamicAccent()
 
     Column(
         modifier = Modifier
@@ -937,6 +937,7 @@ private fun FrostSoulQuickPicksShelf(
     isPlaying: Boolean,
     playerConnection: PlayerConnection,
 ) {
+    val dynamicAccent = rememberFrostSoulDynamicAccent()
     LazyRow(
         contentPadding = ShelfPadding,
         horizontalArrangement = Arrangement.spacedBy(ShelfSpacing),
@@ -950,6 +951,7 @@ private fun FrostSoulQuickPicksShelf(
                 artworkUrl = song.song.thumbnailUrl,
                 isCurrent = isCurrent,
                 isPlaying = activePlaying,
+                dynamicAccent = dynamicAccent,
                 onClick = {
                     if (isCurrent) {
                         playerConnection.player.togglePlayPause()
@@ -1294,6 +1296,7 @@ private fun FrostSoulNewReleasesShelf(
     releases: List<AlbumItem>,
     navController: NavController,
 ) {
+    val dynamicAccent = rememberFrostSoulDynamicAccent()
     LazyRow(
         contentPadding = ShelfPadding,
         horizontalArrangement = Arrangement.spacedBy(ShelfSpacing),
@@ -1305,6 +1308,7 @@ private fun FrostSoulNewReleasesShelf(
                     .ifBlank { release.year?.toString() ?: "New release" },
                 artworkUrl = release.thumbnail,
                 showOpenPlayBadge = true,
+                dynamicAccent = dynamicAccent,
                 onClick = { navController.navigate("album/${release.id}") },
             )
         }
@@ -1631,6 +1635,7 @@ private fun FrostSoulTrendingSongsShelf(
     isPlaying: Boolean,
     playerConnection: PlayerConnection,
 ) {
+    val dynamicAccent = rememberFrostSoulDynamicAccent()
     LazyRow(
         contentPadding = ShelfPadding,
         horizontalArrangement = Arrangement.spacedBy(ShelfSpacing),
@@ -1658,6 +1663,7 @@ private fun FrostSoulTrendingSongsShelf(
                 artworkUrl = artworkUrl,
                 isCurrent = isCurrent,
                 isPlaying = activePlaying,
+                dynamicAccent = dynamicAccent,
                 onClick = {
                     when (item) {
                         is Song -> {
