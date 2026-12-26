@@ -85,7 +85,7 @@ internal class MediaPanelLyricsForwardingPlayer(
         return notifyIfEffectiveMetadataChanged(force = false)
     }
 
-    fun release() {
+    fun detach() {
         rawPlayer.removeListener(stateObserver)
         directListeners.clear()
     }

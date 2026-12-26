@@ -9190,7 +9190,7 @@ class MusicService :
         aodLaunchWakeLock = null
         cancelAodLaunchNotification()
         if (::mediaPanelLyricsPlayer.isInitialized) {
-            mediaPanelLyricsPlayer.release()
+            mediaPanelLyricsPlayer.detach()
         }
         try {
             scope.launch { stopTogetherInternal() }
