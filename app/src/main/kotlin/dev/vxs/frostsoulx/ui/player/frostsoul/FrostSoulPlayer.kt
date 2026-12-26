@@ -1050,33 +1050,34 @@ internal fun FSPlayerControls(
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().height(40.dp),
         ) {
-            FSDownloadButton(
-                progress = state.downloadProgress,
-                accent = state.palette.accent,
-                onClick = actions.onDownload,
-            )
-            Spacer(modifier = Modifier.weight(1f))
-            FSSleepTimerButton(
-                active = state.sleepTimerActive,
-                remainingMs = state.sleepTimerRemainingMs,
-                onClick = actions.onOpenSleepTimer,
-                immersive = immersive,
-            )
             FSSpatialSoundButton(
                 active = state.spatialAudioEnabled,
                 accent = state.palette.accent,
                 onClick = actions.onOpenSpatialAudio,
                 immersive = immersive,
             )
+            FSDownloadButton(
+                progress = state.downloadProgress,
+                accent = state.palette.accent,
+                onClick = actions.onDownload,
+                immersive = immersive,
+            )
+            FSSleepTimerButton(
+                active = state.sleepTimerActive,
+                remainingMs = state.sleepTimerRemainingMs,
+                accent = state.palette.accent,
+                onClick = actions.onOpenSleepTimer,
+                immersive = immersive,
+            )
             FrostSoulOutputDeviceButton(
                 device = state.outputDevice,
+                accent = state.palette.accent,
                 onClick = actions.onOpenAudioOutput,
                 immersive = immersive,
-                immersiveColor = state.palette.artworkPrimary.copy(alpha = 0.56f),
             )
             FSTwoDotButton(onClick = actions.onOpenOptions, immersive = immersive)
         }
@@ -1167,6 +1168,7 @@ internal fun FSPlayerControls(
 private fun FSSleepTimerButton(
     active: Boolean,
     remainingMs: Long,
+    accent: Color,
     onClick: () -> Unit,
     immersive: Boolean,
 ) {
@@ -1179,30 +1181,52 @@ private fun FSSleepTimerButton(
         } else {
             "END"
         }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        modifier = Modifier.height(40.dp),
-    ) {
-        FSIconButton(
-            painter = painterResource(R.drawable.bedtime),
-            contentDescription = if (active) "Cancel sleep timer ($label)" else "Set sleep timer",
-            onClick = onClick,
-            active = active,
-            buttonSize = 36.dp,
-            iconSize = 21.dp,
-            showContainer = false,
-            forceWhite = immersive,
-        )
-        if (active) {
-            Text(
-                text = label,
-                color = if (immersive) Color.White else FrostSoulTheme.colors.onSurface,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                modifier = Modifier.padding(end = 2.dp),
+    val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val baseInk = if (immersive) Color(0xFFD7DBE0) else FrostSoulTheme.colors.onSurface
+    val iconTint = if (active) accent else baseInk.copy(alpha = 0.90f)
+    val bgColor = if (active) accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.08f)
+    val borderColor = if (active) accent.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.14f)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .height(40.dp)
+            .springPressFeedback(
+                interactionSource = interactionSource,
+                pressedScale = SpringFeedbackDefaults.CompactPressScale,
             )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+            modifier = Modifier
+                .height(34.dp)
+                .then(if (active) Modifier.padding(horizontal = 0.dp) else Modifier.size(34.dp))
+                .clip(CircleShape)
+                .background(bgColor, CircleShape)
+                .border(0.9.dp, borderColor, CircleShape)
+                .padding(horizontal = if (active) 9.dp else 0.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.bedtime),
+                contentDescription = if (active) "Cancel sleep timer ($label)" else "Set sleep timer",
+                tint = iconTint,
+                modifier = Modifier.size(17.dp),
+            )
+            if (active) {
+                Text(
+                    text = label,
+                    color = accent,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -1217,8 +1241,8 @@ private fun FSSpatialSoundButton(
     val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val baseInk = if (immersive) Color(0xFFD7DBE0) else FrostSoulTheme.colors.onSurface
     val iconTint = if (active) accent else baseInk.copy(alpha = 0.90f)
-    val bgColor = if (active) accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.06f)
-    val borderColor = if (active) accent.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.12f)
+    val bgColor = if (active) accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.08f)
+    val borderColor = if (active) accent.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.14f)
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -1243,10 +1267,10 @@ private fun FSSpatialSoundButton(
                 .border(0.9.dp, borderColor, CircleShape),
         ) {
             Icon(
-                painter = painterResource(R.drawable.equalizer),
-                contentDescription = if (active) "Spatial sound (On)" else "Spatial sound shortcut",
+                painter = painterResource(R.drawable.spatial_audio_ring),
+                contentDescription = if (active) "Spatial audio (On)" else "Spatial audio shortcut",
                 tint = iconTint,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
     }
@@ -1257,14 +1281,16 @@ private fun FSDownloadButton(
     progress: Float?,
     accent: Color = Color(0xFFD7DBE0),
     onClick: () -> Unit,
+    immersive: Boolean = false,
 ) {
     val normalizedProgress = progress?.coerceIn(0f, 1f)
     val isDownloaded = normalizedProgress == 1f
     val isDownloading = normalizedProgress != null && normalizedProgress < 1f
     val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val contentColor = if (isDownloaded) Color(0xFFF4F6F9) else Color(0xFFD7DBE0)
-    val pillFill = if (isDownloaded) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.07f)
-    val pillBorder = if (isDownloaded) accent.copy(alpha = 0.36f) else Color.White.copy(alpha = 0.14f)
+    val baseInk = if (immersive) Color(0xFFD7DBE0) else FrostSoulTheme.colors.onSurface
+    val contentColor = if (isDownloaded) Color(0xFFF4F6F9) else baseInk.copy(alpha = 0.90f)
+    val pillFill = if (isDownloaded || isDownloading) accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.08f)
+    val pillBorder = if (isDownloaded || isDownloading) accent.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.14f)
 
     Box(
         contentAlignment = Alignment.Center,
@@ -1289,7 +1315,7 @@ private fun FSDownloadButton(
                 .clip(CircleShape)
                 .background(pillFill, CircleShape)
                 .border(0.9.dp, pillBorder, CircleShape)
-                .padding(horizontal = 10.dp),
+                .padding(horizontal = 9.dp),
         ) {
             if (isDownloading && normalizedProgress != null) {
                 Box(
@@ -1335,8 +1361,8 @@ private fun FSDownloadButton(
                 Text(
                     text = "Download",
                     color = contentColor,
-                    fontSize = 10.5.sp,
-                    lineHeight = 11.5.sp,
+                    fontSize = 10.sp,
+                    lineHeight = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                 )
@@ -1345,8 +1371,8 @@ private fun FSDownloadButton(
                         Text(
                             text = "Downloaded",
                             color = accent.copy(alpha = 0.92f),
-                            fontSize = 8.5.sp,
-                            lineHeight = 9.5.sp,
+                            fontSize = 8.sp,
+                            lineHeight = 9.sp,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                         )
@@ -1355,8 +1381,8 @@ private fun FSDownloadButton(
                         Text(
                             text = "${(normalizedProgress * 100f).toInt()}%",
                             color = contentColor.copy(alpha = 0.78f),
-                            fontSize = 8.5.sp,
-                            lineHeight = 9.5.sp,
+                            fontSize = 8.sp,
+                            lineHeight = 9.sp,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                         )
@@ -2235,11 +2261,20 @@ private fun FrostSoulFullPlayerLikeButton(
 @Composable
 private fun FrostSoulOutputDeviceButton(
     device: dev.vxs.frostsoulx.models.ActiveOutputDevice,
+    accent: Color,
     onClick: () -> Unit,
     immersive: Boolean = false,
-    immersiveColor: Color = FrostSoulTheme.colors.surfaceGlass,
 ) {
     val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val isExternal =
+        device.type.isProduct ||
+            device.type == dev.vxs.frostsoulx.models.PlayerOutputDevice.Headset ||
+            device.type == dev.vxs.frostsoulx.models.PlayerOutputDevice.Hdmi
+    val baseInk = if (immersive) Color(0xFFD7DBE0) else FrostSoulTheme.colors.onSurface
+    val iconTint = if (isExternal) accent else baseInk.copy(alpha = 0.90f)
+    val contentColor = if (isExternal) Color(0xFFF4F6F9) else baseInk.copy(alpha = 0.90f)
+    val pillFill = if (isExternal) accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.08f)
+    val pillBorder = if (isExternal) accent.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.14f)
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -2261,26 +2296,24 @@ private fun FrostSoulOutputDeviceButton(
             modifier = Modifier
                 .height(34.dp)
                 .clip(CircleShape)
-                .background(
-                    if (immersive) immersiveColor else FrostSoulTheme.colors.surface.copy(alpha = 0.58f),
-                    CircleShape,
-                )
-                .padding(horizontal = 8.dp),
+                .background(pillFill, CircleShape)
+                .border(0.9.dp, pillBorder, CircleShape)
+                .padding(horizontal = 9.dp),
         ) {
             androidx.compose.material3.Icon(
                 imageVector = device.type.imageVector,
                 contentDescription = "Audio output device",
-                tint = FrostSoulTheme.colors.onSurface,
+                tint = iconTint,
                 modifier = Modifier.size(14.dp),
             )
             Text(
                 text = device.name,
-                color = FrostSoulTheme.colors.onSurface,
+                color = contentColor,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 60.dp),
+                modifier = Modifier.widthIn(max = 58.dp),
             )
         }
     }

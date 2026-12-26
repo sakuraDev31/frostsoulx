@@ -397,12 +397,72 @@ class MusicService :
     private var lastAudioOutputDeviceSignature: String? = null
     private var lastAudioRouteRecoveryRealtimeMs = 0L
     private var aodScreenOffReceiver: BroadcastReceiver? = null
+    private var aodLaunchWakeLock: PowerManager.WakeLock? = null
+    private val aodWakeLockHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val aodWakeLockReleaseRunnable = Runnable {
+        runCatching {
+            if (aodLaunchWakeLock?.isHeld == true) {
+                aodLaunchWakeLock?.release()
+            }
+        }
+    }
 
     private lateinit var audioOutputResolver: AudioOutputResolver
 
     val activeAudioDevice get() = audioOutputResolver.activeAudioDevice
 
     fun refreshActiveDevice() = audioOutputResolver.refresh()
+
+    private fun postAodFullScreenNotification(fullScreenPendingIntent: PendingIntent) {
+        try {
+            val nm = getSystemService(NotificationManager::class.java) ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                nm.getNotificationChannel(AOD_NOTIFICATION_CHANNEL_ID) == null
+            ) {
+                nm.createNotificationChannel(
+                    NotificationChannel(
+                        AOD_NOTIFICATION_CHANNEL_ID,
+                        "Always-On Display",
+                        NotificationManager.IMPORTANCE_HIGH,
+                    ).apply {
+                        setSound(null, null)
+                        enableVibration(false)
+                        enableLights(false)
+                        setShowBadge(false)
+                        lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+                    },
+                )
+            }
+            val title = currentMediaMetadata.value?.title?.takeIf { it.isNotBlank() }
+                ?: getString(R.string.app_name)
+            val artist = currentMediaMetadata.value?.artists
+                ?.joinToString(", ") { it.name }
+                ?.takeIf { it.isNotBlank() }
+                ?: "Tap to open Always-On Display"
+            val notification = NotificationCompat.Builder(this, AOD_NOTIFICATION_CHANNEL_ID)
+                .setSmallIcon(R.drawable.small_icon)
+                .setContentTitle(title)
+                .setContentText(artist)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setSilent(true)
+                .setAutoCancel(true)
+                .setTimeoutAfter(8_000L)
+                .setContentIntent(fullScreenPendingIntent)
+                .setFullScreenIntent(fullScreenPendingIntent, true)
+                .build()
+            nm.notify(AOD_NOTIFICATION_ID, notification)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun cancelAodLaunchNotification() {
+        runCatching {
+            val nm = getSystemService(NotificationManager::class.java)
+            nm?.cancel(AOD_NOTIFICATION_ID)
+        }
+    }
 
     private val audioDeviceCallback =
         object : AudioDeviceCallback() {
@@ -1183,6 +1243,19 @@ class MusicService :
                         NotificationManager.IMPORTANCE_DEFAULT,
                     ),
                 )
+                nm?.createNotificationChannel(
+                    NotificationChannel(
+                        AOD_NOTIFICATION_CHANNEL_ID,
+                        "Always-On Display",
+                        NotificationManager.IMPORTANCE_HIGH,
+                    ).apply {
+                        setSound(null, null)
+                        enableVibration(false)
+                        enableLights(false)
+                        setShowBadge(false)
+                        lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+                    },
+                )
             }
         } catch (e: Exception) {
             reportException(e)
@@ -1255,15 +1328,23 @@ class MusicService :
             override fun onReceive(ctx: Context?, intent: Intent?) {
                 if (intent?.action != Intent.ACTION_SCREEN_OFF) return
                 scope.launch {
-                    val autoStartAod = dataStore.data.map { it[AodAutoStartScreenOffKey] ?: true }.first()
-                    if (!autoStartAod || !player.isPlaying) return@launch
+                    val autoStartAod = runCatching {
+                        dataStore.data.map { it[AodAutoStartScreenOffKey] ?: true }.first()
+                    }.getOrDefault(true)
+                    val shouldLaunch =
+                        player.isPlaying || (player.playWhenReady && player.currentMediaItem != null)
+                    if (!autoStartAod || !shouldLaunch) return@launch
 
                     val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
-                    val aodLaunchWl = pm?.newWakeLock(
-                        PowerManager.PARTIAL_WAKE_LOCK,
-                        "ArchiveTune:AodAutoStart",
-                    )
-                    aodLaunchWl?.acquire(3000L)
+                    if (aodLaunchWakeLock == null) {
+                        aodLaunchWakeLock = pm?.newWakeLock(
+                            PowerManager.PARTIAL_WAKE_LOCK,
+                            "ArchiveTune:AodAutoStart",
+                        )?.apply { setReferenceCounted(false) }
+                    }
+                    aodWakeLockHandler.removeCallbacks(aodWakeLockReleaseRunnable)
+                    runCatching { aodLaunchWakeLock?.acquire(4_500L) }
+                    aodWakeLockHandler.postDelayed(aodWakeLockReleaseRunnable, 3_500L)
 
                     val aodIntent = Intent(this@MusicService, MainActivity::class.java).apply {
                         action = ACTION_AOD_MODE
@@ -1271,20 +1352,41 @@ class MusicService :
                             Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
                             Intent.FLAG_ACTIVITY_SINGLE_TOP
                     }
+                    val pending = PendingIntent.getActivity(
+                        this@MusicService,
+                        AOD_NOTIFICATION_ID,
+                        aodIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    )
+
+                    var launchedDirectly = false
                     try {
-                        val pending = PendingIntent.getActivity(
-                            this@MusicService,
-                            0,
-                            aodIntent,
-                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                        )
-                        pending.send()
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                            val options = android.app.ActivityOptions.makeBasic()
+                                .setPendingIntentBackgroundActivityStartMode(
+                                    android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED,
+                                )
+                                .toBundle()
+                            pending.send(this@MusicService, 0, null, null, null, null, options)
+                        } else {
+                            pending.send()
+                        }
+                        launchedDirectly = true
                     } catch (_: Exception) {
-                        try {
+                        runCatching {
                             startActivity(aodIntent)
-                        } catch (_: Exception) {}
-                    } finally {
-                        if (aodLaunchWl?.isHeld == true) aodLaunchWl.release()
+                            launchedDirectly = true
+                        }
+                    }
+
+                    // On Android 14+ and OEM ROMs (ColorOS/OxygenOS/MIUI), background activity
+                    // starts can be silently dropped without throwing when the screen turns off.
+                    // Post a silent full-screen intent notification as an unfailing lock-screen path
+                    // whenever overlay permission isn't granted or direct launch failed.
+                    val canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+                        android.provider.Settings.canDrawOverlays(this@MusicService)
+                    if (!launchedDirectly || !canOverlay) {
+                        postAodFullScreenNotification(pending)
                     }
                 }
             }
@@ -9059,6 +9161,14 @@ class MusicService :
             }
             aodScreenOffReceiver = null
         }
+        aodWakeLockHandler.removeCallbacks(aodWakeLockReleaseRunnable)
+        runCatching {
+            if (aodLaunchWakeLock?.isHeld == true) {
+                aodLaunchWakeLock?.release()
+            }
+        }
+        aodLaunchWakeLock = null
+        cancelAodLaunchNotification()
         try {
             scope.launch { stopTogetherInternal() }
         } catch (_: Exception) {
@@ -9319,6 +9429,8 @@ class MusicService :
         private const val TOGETHER_NOTIFICATION_CHANNEL_ID = "together_room_events"
         private const val TOGETHER_PARTICIPANT_NOTIFICATION_ID = 891
         private const val TOGETHER_INACTIVITY_NOTIFICATION_ID = 892
+        private const val AOD_NOTIFICATION_CHANNEL_ID = "aod_lockscreen_channel"
+        private const val AOD_NOTIFICATION_ID = 9901
         private const val TOGETHER_HOST_INACTIVITY_TIMEOUT_MS = 10 * 60 * 1000L
         const val ERROR_CODE_NO_STREAM = 1000001
         const val CHUNK_LENGTH = 8 * 1024 * 1024L

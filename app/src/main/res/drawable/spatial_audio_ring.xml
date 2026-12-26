@@ -1,0 +1,70 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Top speaker facing inward -->
+    <group
+        android:pivotX="12"
+        android:pivotY="12"
+        android:rotation="0">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M9.6,5.2 C9.6,4.25 10.65,3.55 12,3.55 C13.35,3.55 14.4,4.25 14.4,5.2 C14.4,5.65 13.85,6.05 12,6.05 C10.15,6.05 9.6,5.65 9.6,5.2 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M10.8,2.55 C10.8,2.15 11.34,1.85 12,1.85 C12.66,1.85 13.2,2.15 13.2,2.55 C13.2,2.85 12.66,3.05 12,3.05 C11.34,3.05 10.8,2.85 10.8,2.55 Z" />
+    </group>
+    <!-- Upper-right speaker -->
+    <group
+        android:pivotX="12"
+        android:pivotY="12"
+        android:rotation="72">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M9.6,5.2 C9.6,4.25 10.65,3.55 12,3.55 C13.35,3.55 14.4,4.25 14.4,5.2 C14.4,5.65 13.85,6.05 12,6.05 C10.15,6.05 9.6,5.65 9.6,5.2 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M10.8,2.55 C10.8,2.15 11.34,1.85 12,1.85 C12.66,1.85 13.2,2.15 13.2,2.55 C13.2,2.85 12.66,3.05 12,3.05 C11.34,3.05 10.8,2.85 10.8,2.55 Z" />
+    </group>
+    <!-- Lower-right speaker -->
+    <group
+        android:pivotX="12"
+        android:pivotY="12"
+        android:rotation="144">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M9.6,5.2 C9.6,4.25 10.65,3.55 12,3.55 C13.35,3.55 14.4,4.25 14.4,5.2 C14.4,5.65 13.85,6.05 12,6.05 C10.15,6.05 9.6,5.65 9.6,5.2 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M10.8,2.55 C10.8,2.15 11.34,1.85 12,1.85 C12.66,1.85 13.2,2.15 13.2,2.55 C13.2,2.85 12.66,3.05 12,3.05 C11.34,3.05 10.8,2.85 10.8,2.55 Z" />
+    </group>
+    <!-- Lower-left speaker -->
+    <group
+        android:pivotX="12"
+        android:pivotY="12"
+        android:rotation="216">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M9.6,5.2 C9.6,4.25 10.65,3.55 12,3.55 C13.35,3.55 14.4,4.25 14.4,5.2 C14.4,5.65 13.85,6.05 12,6.05 C10.15,6.05 9.6,5.65 9.6,5.2 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M10.8,2.55 C10.8,2.15 11.34,1.85 12,1.85 C12.66,1.85 13.2,2.15 13.2,2.55 C13.2,2.85 12.66,3.05 12,3.05 C11.34,3.05 10.8,2.85 10.8,2.55 Z" />
+    </group>
+    <!-- Upper-left speaker -->
+    <group
+        android:pivotX="12"
+        android:pivotY="12"
+        android:rotation="288">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M9.6,5.2 C9.6,4.25 10.65,3.55 12,3.55 C13.35,3.55 14.4,4.25 14.4,5.2 C14.4,5.65 13.85,6.05 12,6.05 C10.15,6.05 9.6,5.65 9.6,5.2 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M10.8,2.55 C10.8,2.15 11.34,1.85 12,1.85 C12.66,1.85 13.2,2.15 13.2,2.55 C13.2,2.85 12.66,3.05 12,3.05 C11.34,3.05 10.8,2.85 10.8,2.55 Z" />
+    </group>
+    <!-- Subtle center listener dot -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,10.55 A1.45,1.45 0 1,1 11.999,10.55 Z" />
+</vector>

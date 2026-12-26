@@ -688,16 +688,12 @@ fun AodPlayerScreen(
                     targetValue = 1f,
                     animationSpec =
                         infiniteRepeatable(
-                            animation = tween(durationMillis = 1600, easing = FastOutSlowInEasing),
+                            animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
                             repeatMode = RepeatMode.Restart,
                         ),
                     label = "aodExitSwipePhase",
                 )
-                val topChevronAlpha =
-                    ((swipePhase - 0.15f) * 2.2f).coerceIn(0f, 1f) * (1f - swipePhase).coerceIn(0f, 1f) * 2.1f
-                val bottomChevronAlpha =
-                    (swipePhase * 2.4f).coerceIn(0f, 1f) * (1f - (swipePhase * 0.85f)).coerceIn(0f, 1f) * 1.9f
-                val chevronLiftPx = with(density) { (swipePhase * 8f).dp.toPx() }
+                val chevronShiftPx = with(density) { (swipePhase * 6f).dp.toPx() }
                 val animatedDragX by animateFloatAsState(
                     targetValue = dragOffsetX.coerceIn(0f, exitThreshold),
                     animationSpec = tween(durationMillis = 90),
@@ -709,17 +705,16 @@ fun AodPlayerScreen(
                     label = "aodDragY",
                 )
 
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier =
                         Modifier
                             .align(Alignment.BottomCenter)
                             .width(160.dp)
-                            .height(52.dp)
+                            .height(48.dp)
                             .graphicsLayer {
-                                translationX = animatedDragX * 0.35f
-                                translationY = animatedDragY * 0.45f
+                                translationX = animatedDragX * 0.45f
+                                translationY = animatedDragY * 0.30f
                             }
                             .clickable(onClickLabel = "Exit always-on display", onClick = onExit)
                             .pointerInput(onExit, exitThreshold) {
@@ -734,7 +729,7 @@ fun AodPlayerScreen(
                                         dragOffsetY += dragAmount.y
                                     },
                                     onDragEnd = {
-                                        if (dragOffsetY <= -exitThreshold || dragOffsetX >= exitThreshold) {
+                                        if (dragOffsetX >= exitThreshold || dragOffsetY <= -exitThreshold) {
                                             onExit()
                                         }
                                         dragOffsetX = 0f
@@ -750,60 +745,38 @@ fun AodPlayerScreen(
                     Canvas(
                         modifier =
                             Modifier
-                                .width(28.dp)
-                                .height(22.dp),
+                                .width(48.dp)
+                                .height(24.dp),
                     ) {
-                        val centerX = size.width / 2f
-                        val wing = size.width * 0.28f
-                        val tipHeight = 5.dp.toPx()
-                        val strokePx = 1.8.dp.toPx()
-                        val baseTopY = size.height * 0.44f - chevronLiftPx * 0.55f
-                        val baseBottomY = size.height * 0.78f - chevronLiftPx * 0.35f
+                        val centerY = size.height / 2f
+                        val armX = 5.5.dp.toPx()
+                        val armY = 6.dp.toPx()
+                        val strokePx = 1.9.dp.toPx()
+                        val spacing = 9.5.dp.toPx()
+                        val totalSpan = spacing * 2f + armX
+                        val firstTipX = (size.width - totalSpan) / 2f + armX - 3.dp.toPx()
 
-                        val topColor = Color.White.copy(alpha = (0.28f + topChevronAlpha * 0.55f).coerceIn(0f, 0.92f))
-                        drawLine(
-                            color = topColor,
-                            start = Offset(centerX - wing, baseTopY + tipHeight),
-                            end = Offset(centerX, baseTopY),
-                            strokeWidth = strokePx,
-                            cap = StrokeCap.Round,
-                        )
-                        drawLine(
-                            color = topColor,
-                            start = Offset(centerX, baseTopY),
-                            end = Offset(centerX + wing, baseTopY + tipHeight),
-                            strokeWidth = strokePx,
-                            cap = StrokeCap.Round,
-                        )
-
-                        val bottomColor = Color.White.copy(alpha = (0.22f + bottomChevronAlpha * 0.55f).coerceIn(0f, 0.88f))
-                        drawLine(
-                            color = bottomColor,
-                            start = Offset(centerX - wing, baseBottomY + tipHeight),
-                            end = Offset(centerX, baseBottomY),
-                            strokeWidth = strokePx,
-                            cap = StrokeCap.Round,
-                        )
-                        drawLine(
-                            color = bottomColor,
-                            start = Offset(centerX, baseBottomY),
-                            end = Offset(centerX + wing, baseBottomY + tipHeight),
-                            strokeWidth = strokePx,
-                            cap = StrokeCap.Round,
-                        )
+                        for (index in 0..2) {
+                            val wave = (swipePhase - index * 0.20f + 1f) % 1f
+                            val alphaPulse = kotlin.math.sin(wave * kotlin.math.PI).toFloat().coerceIn(0f, 1f)
+                            val tipX = firstTipX + index * spacing + chevronShiftPx
+                            val arrowColor = Color.White.copy(alpha = (0.22f + alphaPulse * 0.70f).coerceIn(0.20f, 0.94f))
+                            drawLine(
+                                color = arrowColor,
+                                start = Offset(tipX - armX, centerY - armY),
+                                end = Offset(tipX, centerY),
+                                strokeWidth = strokePx,
+                                cap = StrokeCap.Round,
+                            )
+                            drawLine(
+                                color = arrowColor,
+                                start = Offset(tipX - armX, centerY + armY),
+                                end = Offset(tipX, centerY),
+                                strokeWidth = strokePx,
+                                cap = StrokeCap.Round,
+                            )
+                        }
                     }
-                    Box(
-                        modifier =
-                            Modifier
-                                .width(40.dp)
-                                .height(3.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Color.White.copy(
-                                        alpha = (0.34f + bottomChevronAlpha * 0.30f).coerceIn(0.3f, 0.8f),
-                                    ),
-                                ),
-                    )
                 }
             }
         }

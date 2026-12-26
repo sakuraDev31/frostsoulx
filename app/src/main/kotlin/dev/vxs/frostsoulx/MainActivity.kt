@@ -10,7 +10,6 @@
 package dev.vxs.frostsoulx
 
 import android.annotation.SuppressLint
-import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -399,9 +398,53 @@ class MainActivity : ComponentActivity() {
         connection.playFromVoiceSearch(query)
     }
 
+    private fun applyAodWindowFlags(enabled: Boolean) {
+        if (enabled) {
+            @Suppress("DEPRECATION")
+            window.addFlags(
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+                    WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                    WindowManager.LayoutParams.FLAG_ALLOW_LOCK_WHILE_SCREEN_ON or
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                setShowWhenLocked(true)
+                setTurnScreenOn(true)
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.clearFlags(
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+                    WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                    WindowManager.LayoutParams.FLAG_ALLOW_LOCK_WHILE_SCREEN_ON or
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                setShowWhenLocked(false)
+                setTurnScreenOn(false)
+            }
+        }
+    }
+
     private fun requestAodMode() {
+        applyAodWindowFlags(true)
         pendingAodModeRequest = true
+        playerConnection?.service?.cancelAodLaunchNotification()
         startMusicServiceSafely()
+        val connection = playerConnection
+        if (connection != null) {
+            val hasActivePlayback =
+                connection.player.isPlaying ||
+                    (connection.player.playWhenReady && connection.player.currentMediaItem != null) ||
+                    connection.player.currentMediaItem != null ||
+                    connection.mediaMetadata.value != null
+            if (hasActivePlayback) {
+                connection.aodModeEnabled.value = true
+                aodModeLaunchRequestCount++
+                pendingAodModeRequest = false
+                return
+            }
+        }
         openPendingAodModeIfReady()
     }
 
@@ -414,6 +457,9 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch {
                 connection.queueRestoreCompleted.first { it }
                 if (awaitRestorablePlayback(connection)) {
+                    applyAodWindowFlags(true)
+                    connection.service.cancelAodLaunchNotification()
+                    connection.aodModeEnabled.value = true
                     aodModeLaunchRequestCount++
                 }
             }
@@ -423,7 +469,6 @@ class MainActivity : ComponentActivity() {
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_USER_PRESENT)
-            addAction(Intent.ACTION_SCREEN_ON)
         }
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
@@ -433,25 +478,23 @@ class MainActivity : ComponentActivity() {
                             val autoStartAod = runCatching {
                                 dataStore.data.map { it[AodAutoStartScreenOffKey] ?: true }.first()
                             }.getOrDefault(true)
-                            val isPlaying = playerConnection?.player?.isPlaying == true
-                            val hasMedia = playerConnection?.player?.currentMediaItem != null ||
+                            val player = playerConnection?.player
+                            val isPlaying = player?.isPlaying == true ||
+                                (player?.playWhenReady == true && player.currentMediaItem != null)
+                            val hasMedia = player?.currentMediaItem != null ||
                                 playerConnection?.mediaMetadata?.value != null
                             if (autoStartAod && (isPlaying || hasMedia)) {
-                                requestAodMode()
+                                runOnUiThread {
+                                    requestAodMode()
+                                }
                             }
                         }
                     }
                     Intent.ACTION_USER_PRESENT -> {
+                        // Dismiss only on actual unlock so setTurnScreenOn(true) or Android's
+                        // lock-delay window never kills AOD the instant it opens.
                         runOnUiThread {
                             dismissAodToPlayer()
-                        }
-                    }
-                    Intent.ACTION_SCREEN_ON -> {
-                        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-                        if (km != null && !km.isKeyguardLocked) {
-                            runOnUiThread {
-                                dismissAodToPlayer()
-                            }
                         }
                     }
                 }
@@ -472,6 +515,7 @@ class MainActivity : ComponentActivity() {
                     conn.aodModeEnabled.value = false
                 }
             }
+            applyAodWindowFlags(false)
         }
     }
 
@@ -536,7 +580,12 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        if (!isMusicServiceBound || playerConnection?.aodModeEnabled?.value == true) {
+        if (
+            !isMusicServiceBound ||
+            pendingAodModeRequest ||
+            pendingAodModeJob?.isActive == true ||
+            playerConnection?.aodModeEnabled?.value == true
+        ) {
             super.onStop()
             return
         }
@@ -576,6 +625,10 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.action == ACTION_AOD_MODE) {
+            requestAodMode()
+            return
+        }
         if (::navController.isInitialized) {
             handleIntent(intent, navController)
         } else {
@@ -587,6 +640,9 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent?.action == ACTION_AOD_MODE) {
+            requestAodMode()
+        }
         registerAodLockReceiver()
         OfflineRecommendationScheduler.enqueue(applicationContext)
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_LTR
@@ -978,35 +1034,16 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(aodModeEnabled) {
                         val controller = WindowCompat.getInsetsController(window, window.decorView)
                         if (aodModeEnabled) {
+                            playerConnection?.service?.cancelAodLaunchNotification()
                             controller.systemBarsBehavior =
                                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                             controller.hide(WindowInsetsCompat.Type.systemBars())
-                            @Suppress("DEPRECATION")
-                            window.addFlags(
-                                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
-                                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                                WindowManager.LayoutParams.FLAG_ALLOW_LOCK_WHILE_SCREEN_ON or
-                                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-                            )
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                                setShowWhenLocked(true)
-                                setTurnScreenOn(true)
-                            }
-                        } else {
+                            applyAodWindowFlags(true)
+                        } else if (!pendingAodModeRequest && pendingAodModeJob?.isActive != true) {
                             controller.show(WindowInsetsCompat.Type.systemBars())
                             controller.systemBarsBehavior =
                                 WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
-                            @Suppress("DEPRECATION")
-                            window.clearFlags(
-                                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
-                                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                                WindowManager.LayoutParams.FLAG_ALLOW_LOCK_WHILE_SCREEN_ON or
-                                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-                            )
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                                setShowWhenLocked(false)
-                                setTurnScreenOn(false)
-                            }
+                            applyAodWindowFlags(false)
                         }
                     }
 
