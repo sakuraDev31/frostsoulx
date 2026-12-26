@@ -14,8 +14,8 @@ import androidx.core.net.toUri
 import androidx.media3.database.DatabaseProvider
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.Cache
-import androidx.media3.datasource.cache.CacheDataSink
-import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.ContentMetadata
+import androidx.media3.datasource.cache.ContentMetadataMutations
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
@@ -28,7 +28,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -44,7 +43,6 @@ import dev.vxs.frostsoulx.db.entities.SongEntity
 import dev.vxs.frostsoulx.di.DownloadCache
 import dev.vxs.frostsoulx.di.PlayerCache
 import dev.vxs.frostsoulx.innertube.YouTube
-import dev.vxs.frostsoulx.utils.AuthScopedCacheValue
 import dev.vxs.frostsoulx.utils.StreamClientUtils
 import dev.vxs.frostsoulx.utils.YTPlayerUtils
 import dev.vxs.frostsoulx.utils.enumPreference
@@ -55,6 +53,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import java.io.IOException
 import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -76,13 +75,30 @@ class DownloadUtil
         private val audioQuality by enumPreference(context, AudioQualityKey, AudioQuality.AUTO)
         private val downloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO +
             CoroutineExceptionHandler { _, error -> reportException(error) })
-        private val songUrlCache = ConcurrentHashMap<String, AuthScopedCacheValue>()
+        private data class DownloadStreamSpec(
+            val url: String,
+            val expiresAtMs: Long,
+            val authFingerprint: String,
+            val itag: Int,
+            val contentLength: Long,
+        ) {
+            fun isValidFor(
+                authFingerprint: String,
+                minimumRemainingMs: Long,
+                nowMs: Long = System.currentTimeMillis(),
+            ): Boolean =
+                this.authFingerprint == authFingerprint &&
+                    expiresAtMs - nowMs > minimumRemainingMs
+        }
+
+        private val songUrlCache = ConcurrentHashMap<String, DownloadStreamSpec>()
         // Prevent duplicate stream-resolution requests when multiple download workers open the same media item.
         // This mirrors the upstream resolver's in-flight deduplication without changing stream selection.
         private val songUrlResolutionLocks = Array(64) { Mutex() }
         private val prewarmingKeys = ConcurrentHashMap.newKeySet<String>()
         private val prewarmSemaphore = Semaphore(MAX_PREWARM_CONCURRENCY)
         private val downloadExecutor = Executors.newFixedThreadPool(DEFAULT_MAX_PARALLEL_DOWNLOADS)
+        val corruptedDownloadIds: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
         private val mediaOkHttpClient: OkHttpClient by lazy {
             OkHttpClient
@@ -150,24 +166,36 @@ class DownloadUtil
         }
 
         private suspend fun resolveOrGetCachedStreamUrl(
+            downloadKey: String,
             mediaId: String,
             explicitQuality: AudioQuality?,
+            position: Long = 0L,
         ): String {
             val lowDataModeActive = context.isLowDataModeActive()
             val requestedAudioQuality = explicitQuality ?: resolveDownloadAudioQuality(lowDataModeActive)
-            val streamCacheKey = buildSongUrlCacheKey(mediaId, requestedAudioQuality)
+            val streamCacheKey = buildSongUrlCacheKey(downloadKey, requestedAudioQuality)
             val resolutionLock =
                 songUrlResolutionLocks[(streamCacheKey.hashCode() and Int.MAX_VALUE) % songUrlResolutionLocks.size]
             return resolutionLock.withLock {
                 val authFingerprint = YouTube.currentPlaybackAuthState().fingerprint
-                songUrlCache[streamCacheKey]
-                    ?.takeIf {
-                        it.isValidFor(
-                            authFingerprint = authFingerprint,
-                            minimumRemainingMs = YTPlayerUtils.STREAM_URL_EXPIRY_SAFETY_MS,
-                        )
-                    }?.url
-                    ?: run {
+                // Prefer an existing valid spec for this exact downloadKey even if metered state changed mid-download.
+                val cachedSpec =
+                    songUrlCache[downloadKey]
+                        ?.takeIf {
+                            it.isValidFor(
+                                authFingerprint = authFingerprint,
+                                minimumRemainingMs = YTPlayerUtils.STREAM_URL_EXPIRY_SAFETY_MS,
+                            )
+                        }
+                        ?: songUrlCache[streamCacheKey]?.takeIf {
+                            it.isValidFor(
+                                authFingerprint = authFingerprint,
+                                minimumRemainingMs = YTPlayerUtils.STREAM_URL_EXPIRY_SAFETY_MS,
+                            )
+                        }
+
+                val spec =
+                    cachedSpec ?: run {
                         val playbackData =
                             context.retryWithoutPlaybackLoginContext {
                                 YTPlayerUtils.playerResponseForDownload(
@@ -178,7 +206,14 @@ class DownloadUtil
                                 )
                             }.getOrThrow()
                         persistPlaybackMetadata(mediaId, playbackData)
-                        val resolvedUrl = playbackData.streamUrl
+                        val resolvedSpec =
+                            DownloadStreamSpec(
+                                url = playbackData.streamUrl,
+                                expiresAtMs = System.currentTimeMillis() + (playbackData.streamExpiresInSeconds * 1000L),
+                                authFingerprint = playbackData.authFingerprint,
+                                itag = playbackData.format.itag,
+                                contentLength = playbackData.format.contentLength ?: -1L,
+                            )
                         songUrlCache.entries.removeIf { (_, cached) ->
                             !cached.isValidFor(
                                 playbackData.authFingerprint,
@@ -187,14 +222,40 @@ class DownloadUtil
                         }
                         if (songUrlCache.size >= 256) songUrlCache.clear()
                         if (playbackData.authFingerprint == YouTube.currentPlaybackAuthState().fingerprint) {
-                            songUrlCache[streamCacheKey] = AuthScopedCacheValue(
-                                url = resolvedUrl,
-                                expiresAtMs = System.currentTimeMillis() + (playbackData.streamExpiresInSeconds * 1000L),
-                                authFingerprint = playbackData.authFingerprint,
-                            )
+                            songUrlCache[streamCacheKey] = resolvedSpec
+                            songUrlCache[downloadKey] = resolvedSpec
                         }
-                        resolvedUrl
+                        resolvedSpec
                     }
+
+                // Never append bytes from a different itag/contentLength onto a partial download.
+                if (position > 0L) {
+                    val existingMetadata = runCatching { downloadCache.getContentMetadata(downloadKey) }.getOrNull()
+                    val existingLength = existingMetadata?.get(ContentMetadata.KEY_CONTENT_LENGTH, -1L) ?: -1L
+                    val existingItag = existingMetadata?.get(KEY_DOWNLOAD_ITAG, -1L) ?: -1L
+                    val freshLength = spec.contentLength
+                    val freshItag = spec.itag.toLong()
+                    val lengthMismatch = existingLength > 0L && freshLength > 0L && existingLength != freshLength
+                    val itagMismatch = existingItag > 0L && freshItag > 0L && existingItag != freshItag
+                    if (lengthMismatch || itagMismatch) {
+                        runCatching { downloadCache.removeResource(downloadKey) }
+                        songUrlCache.remove(downloadKey)
+                        songUrlCache.remove(streamCacheKey)
+                        throw IOException(
+                            "Download stream format changed for $downloadKey " +
+                                "(itag $existingItag->$freshItag, len $existingLength->$freshLength); restarting cleanly",
+                        )
+                    }
+                } else if (spec.itag > 0) {
+                    runCatching {
+                        downloadCache.applyContentMetadataMutations(
+                            downloadKey,
+                            ContentMetadataMutations().set(KEY_DOWNLOAD_ITAG, spec.itag.toLong()),
+                        )
+                    }
+                }
+
+                spec.url
             }
         }
 
@@ -209,8 +270,10 @@ class DownloadUtil
                         val parsed = parseDownloadKey(downloadKey)
                         runCatching {
                             resolveOrGetCachedStreamUrl(
+                                downloadKey = downloadKey,
                                 mediaId = parsed.mediaId,
                                 explicitQuality = parsed.explicitQuality,
+                                position = 0L,
                             )
                         }
                     }
@@ -220,28 +283,22 @@ class DownloadUtil
             }
         }
 
+        // Download directly from upstream without reading unvalidated playerCache bytes.
+        // Reading playerCache here previously spliced mismatched streaming/download formats
+        // together into downloadCache, causing MatroskaExtractor Invalid integer size crashes.
         private val dataSourceFactory =
             ResolvingDataSource.Factory(
-                CacheDataSource
-                    .Factory()
-                    .setCache(playerCache)
-                    .setUpstreamDataSourceFactory(
-                        OkHttpDataSource.Factory(
-                            mediaOkHttpClient,
-                        ),
-                    ).setCacheWriteDataSinkFactory(null),
+                OkHttpDataSource.Factory(mediaOkHttpClient),
             ) { dataSpec ->
                 val downloadKey = dataSpec.key ?: error("No media id")
                 val parsed = parseDownloadKey(downloadKey)
-                val length = if (dataSpec.length >= 0) dataSpec.length else 1
-                if (parsed.explicitQuality == null && playerCache.isCached(parsed.mediaId, dataSpec.position, length)) {
-                    return@Factory dataSpec
-                }
                 val streamUrl =
                     runBlocking(Dispatchers.IO) {
                         resolveOrGetCachedStreamUrl(
+                            downloadKey = downloadKey,
                             mediaId = parsed.mediaId,
                             explicitQuality = parsed.explicitQuality,
+                            position = dataSpec.position,
                         )
                     }
                 dataSpec.withUri(streamUrl.toUri())
@@ -266,6 +323,9 @@ class DownloadUtil
                             download: Download,
                             finalException: Exception?,
                         ) {
+                            if (download.state == Download.STATE_COMPLETED) {
+                                corruptedDownloadIds.remove(download.request.id)
+                            }
                             downloads.update { map ->
                                 map.toMutableMap().apply {
                                     set(download.request.id, download)
@@ -278,6 +338,9 @@ class DownloadUtil
                             downloadManager: DownloadManager,
                             download: Download,
                         ) {
+                            val downloadKey = download.request.customCacheKey ?: download.request.id
+                            corruptedDownloadIds.remove(download.request.id)
+                            songUrlCache.remove(downloadKey)
                             downloads.update { map -> map - download.request.id }
                         }
                     },
@@ -388,5 +451,6 @@ class DownloadUtil
             private const val MAX_PREWARM_CONCURRENCY = 4
             private const val MAX_PREWARM_QUEUE_BACKLOG = 24
             private const val DOWNLOAD_CONNECTION_KEEP_ALIVE_MINUTES = 5L
+            const val KEY_DOWNLOAD_ITAG = "frostsoul_itag"
         }
     }

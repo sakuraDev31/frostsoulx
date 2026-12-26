@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -55,7 +54,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SnackbarHost
@@ -65,15 +63,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -85,12 +92,20 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import dev.vxs.frostsoulx.LocalPlayerAwareWindowInsets
 import dev.vxs.frostsoulx.LocalPlayerConnection
 import dev.vxs.frostsoulx.R
+import dev.vxs.frostsoulx.constants.BlurRadiusKey
+import dev.vxs.frostsoulx.constants.DisableBlurKey
 import dev.vxs.frostsoulx.constants.HomeLibraryGlassBackgroundKey
 import dev.vxs.frostsoulx.downloads.DownloadEntryUiModel
 import dev.vxs.frostsoulx.downloads.DownloadMediaType
@@ -200,7 +215,13 @@ private fun DownloadLibraryScreenContent(
     val playerConnection = LocalPlayerConnection.current
     val mediaMetadata by (playerConnection?.mediaMetadata ?: remember { MutableStateFlow(null) }).collectAsState()
     val (useGlassBackground) = rememberPreference(HomeLibraryGlassBackgroundKey, defaultValue = true)
+    val (disableBlur) = rememberPreference(DisableBlurKey, defaultValue = false)
+    val (blurRadius) = rememberPreference(BlurRadiusKey, defaultValue = 32f)
     val dynamicGlassTint = rememberDynamicGlassTint(mediaMetadata)
+    val downloadsHazeState = rememberHazeState()
+    val density = LocalDensity.current
+    var topBarHeightPx by remember { mutableIntStateOf(0) }
+    val innerPadding = PaddingValues(top = with(density) { topBarHeightPx.toDp() })
 
     BackHandler(enabled = isSearchActive, onBack = onCloseSearch)
 
@@ -217,129 +238,47 @@ private fun DownloadLibraryScreenContent(
     FrostSoulCalmTheme {
         val dynamicAccent = rememberFrostSoulDynamicAccent(mediaMetadata)
         val colors = FrostSoulTheme.colors
+        val isLightTheme = colors.background.luminance() > 0.5f
+        val safeBlurRadius = blurRadius.coerceIn(12f, 48f)
+        val headerBaseColor = if (isLightTheme) colors.background else Color.Black
+        val headerTintWash =
+            remember(headerBaseColor, isLightTheme, disableBlur) {
+                Brush.verticalGradient(
+                    0.0f to headerBaseColor.copy(alpha = if (disableBlur) 0.92f else if (isLightTheme) 0.72f else 0.68f),
+                    0.78f to headerBaseColor.copy(alpha = if (disableBlur) 0.80f else if (isLightTheme) 0.48f else 0.44f),
+                    1.0f to headerBaseColor.copy(alpha = 0f),
+                )
+            }
+        val headerBlurInput = remember(downloadsHazeState) { HazeInput.Sources(downloadsHazeState) }
+        val headerBlurStyle =
+            remember(safeBlurRadius, headerBaseColor, isLightTheme) {
+                HazeBlurStyle {
+                    blurRadius(safeBlurRadius.dp)
+                    noiseFactor(0.03f)
+                    backgroundColor(Color.Transparent)
+                    fallbackColorEffect(
+                        HazeColorEffect.tint(
+                            headerBaseColor.copy(alpha = if (isLightTheme) 0.78f else 0.72f),
+                        ),
+                    )
+                }
+            }
 
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .frostSoulMaterialGlassBackground(
-                        enabled = useGlassBackground,
-                        tintPrimary = dynamicGlassTint.primary,
-                        tintTertiary = dynamicGlassTint.tertiary,
-                        tintSecondary = dynamicGlassTint.secondary,
-                    ),
-        ) {
-            Scaffold(
-                modifier = Modifier.fillMaxSize(),
-                containerColor = Color.Transparent,
-                topBar = {
-                    AnimatedContent(
-                        targetState = isSearchActive,
-                        transitionSpec = {
-                            fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) togetherWith
-                                fadeOut(spring(stiffness = Spring.StiffnessMediumLow))
-                        },
-                        label = "downloadLibraryTopBar",
-                        modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
-                    ) { searching ->
-                        if (searching) {
-                            SearchBar(
-                                inputField = {
-                                    SearchBarDefaults.InputField(
-                                        query = query,
-                                        onQueryChange = onQueryChange,
-                                        onSearch = { onSubmitSearch() },
-                                        expanded = false,
-                                        onExpandedChange = {},
-                                        placeholder = { Text(stringResource(R.string.search_downloads)) },
-                                        leadingIcon = {
-                                            IconButton(onClick = onCloseSearch) {
-                                                Icon(
-                                                    painter = painterResource(R.drawable.arrow_back),
-                                                    contentDescription = stringResource(R.string.back_button_desc),
-                                                )
-                                            }
-                                        },
-                                        trailingIcon =
-                                            if (query.isNotEmpty()) {
-                                                {
-                                                    IconButton(onClick = onClearQuery) {
-                                                        Icon(
-                                                            painter = painterResource(R.drawable.close),
-                                                            contentDescription = stringResource(R.string.close),
-                                                        )
-                                                    }
-                                                }
-                                            } else {
-                                                null
-                                            },
-                                    )
-                                },
-                                expanded = false,
-                                onExpandedChange = {},
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp)
-                                        .padding(top = 8.dp, bottom = 6.dp),
-                            ) {}
-                        } else {
-                            Column {
-                                PremiumTopBar(
-                                    title = stringResource(R.string.downloads),
-                                    eyebrow = stringResource(R.string.offline_shortcut),
-                                    navigationIcon = {
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier =
-                                                Modifier
-                                                    .size(40.dp)
-                                                    .clip(CircleShape)
-                                                    .frostSoulGlass(shape = CircleShape, tint = dynamicAccent)
-                                                    .combinedClickable(
-                                                        onClick = onBack,
-                                                        onLongClick = onBackToMain,
-                                                    ),
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.arrow_back),
-                                                contentDescription = stringResource(R.string.back_button_desc),
-                                                tint = colors.onSurface,
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        }
-                                    },
-                                    trailingContent = {
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier =
-                                                Modifier
-                                                    .size(40.dp)
-                                                    .clip(CircleShape)
-                                                    .frostSoulGlass(shape = CircleShape, tint = dynamicAccent)
-                                                    .clickable(onClick = onActivateSearch),
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.search),
-                                                contentDescription = stringResource(R.string.search),
-                                                tint = colors.onSurface,
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        }
-                                    },
-                                )
-                                DownloadTabs(
-                                    tabs = tabs,
-                                    pagerState = pagerState,
-                                    onSelect = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
-                                )
-                            }
-                        }
-                    }
-                },
-                snackbarHost = { SnackbarHost(snackbarHostState) },
-                contentWindowInsets = WindowInsets(0.dp),
-            ) { innerPadding ->
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Sample both the dynamic glass background and the scrolling download list,
+            // while keeping the top bar as a later sibling so it never samples itself.
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .hazeSource(downloadsHazeState)
+                        .frostSoulMaterialGlassBackground(
+                            enabled = useGlassBackground,
+                            tintPrimary = dynamicGlassTint.primary,
+                            tintTertiary = dynamicGlassTint.tertiary,
+                            tintSecondary = dynamicGlassTint.secondary,
+                        ),
+            ) {
                 when (state) {
                     is DownloadLibraryScreenState.Loading -> {
                         Box(
@@ -393,6 +332,156 @@ private fun DownloadLibraryScreenContent(
                     }
                 }
             }
+
+            // Frosted progressive blur header over the top of the Downloads page.
+            Box(
+                modifier =
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .onSizeChanged { size -> topBarHeightPx = size.height },
+            ) {
+                if (!disableBlur) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .matchParentSize()
+                                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                .drawWithContent {
+                                    drawContent()
+                                    drawRect(
+                                        brush = Brush.verticalGradient(
+                                            0.0f to Color.Black,
+                                            0.80f to Color.Black,
+                                            1.0f to Color.Transparent,
+                                        ),
+                                        blendMode = BlendMode.DstIn,
+                                    )
+                                }
+                                .hazeBlur(
+                                    input = headerBlurInput,
+                                    style = headerBlurStyle,
+                                ),
+                    )
+                }
+                Box(
+                    modifier =
+                        Modifier
+                            .matchParentSize()
+                            .background(headerTintWash),
+                )
+                AnimatedContent(
+                    targetState = isSearchActive,
+                    transitionSpec = {
+                        fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) togetherWith
+                            fadeOut(spring(stiffness = Spring.StiffnessMediumLow))
+                    },
+                    label = "downloadLibraryTopBar",
+                    modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
+                ) { searching ->
+                    if (searching) {
+                        SearchBar(
+                            inputField = {
+                                SearchBarDefaults.InputField(
+                                    query = query,
+                                    onQueryChange = onQueryChange,
+                                    onSearch = { onSubmitSearch() },
+                                    expanded = false,
+                                    onExpandedChange = {},
+                                    placeholder = { Text(stringResource(R.string.search_downloads)) },
+                                    leadingIcon = {
+                                        IconButton(onClick = onCloseSearch) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.arrow_back),
+                                                contentDescription = stringResource(R.string.back_button_desc),
+                                            )
+                                        }
+                                    },
+                                    trailingIcon =
+                                        if (query.isNotEmpty()) {
+                                            {
+                                                IconButton(onClick = onClearQuery) {
+                                                    Icon(
+                                                        painter = painterResource(R.drawable.close),
+                                                        contentDescription = stringResource(R.string.close),
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                )
+                            },
+                            expanded = false,
+                            onExpandedChange = {},
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                                    .padding(top = 8.dp, bottom = 6.dp),
+                        ) {}
+                    } else {
+                        Column {
+                            PremiumTopBar(
+                                title = stringResource(R.string.downloads),
+                                eyebrow = stringResource(R.string.offline_shortcut),
+                                navigationIcon = {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier =
+                                            Modifier
+                                                .size(40.dp)
+                                                .clip(CircleShape)
+                                                .frostSoulGlass(shape = CircleShape, tint = dynamicAccent)
+                                                .combinedClickable(
+                                                    onClick = onBack,
+                                                    onLongClick = onBackToMain,
+                                                ),
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.arrow_back),
+                                            contentDescription = stringResource(R.string.back_button_desc),
+                                            tint = colors.onSurface,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                },
+                                trailingContent = {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier =
+                                            Modifier
+                                                .size(40.dp)
+                                                .clip(CircleShape)
+                                                .frostSoulGlass(shape = CircleShape, tint = dynamicAccent)
+                                                .clickable(onClick = onActivateSearch),
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.search),
+                                            contentDescription = stringResource(R.string.search),
+                                            tint = colors.onSurface,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                },
+                            )
+                            DownloadTabs(
+                                tabs = tabs,
+                                pagerState = pagerState,
+                                onSelect = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
+                            )
+                        }
+                    }
+                }
+            }
+
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
+            )
         }
     }
 }

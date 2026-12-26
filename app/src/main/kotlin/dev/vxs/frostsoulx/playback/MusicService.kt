@@ -7441,12 +7441,21 @@ class MusicService :
             // Snapshot on the Main thread before dispatching; these can change.
             val mediaItemIndex = player.currentMediaItemIndex
             val resumePosition = player.currentPosition.coerceAtLeast(0L)
+            val actualDownloadKey = findDownloadCacheKey(currentMediaId)
+            val isContainerCorruption =
+                error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ||
+                    error.cause?.message?.contains("Invalid integer size", ignoreCase = true) == true
 
             Timber.tag("MusicService").w(
-                "Cache corruption / truncated stream for %s (fullyCached=%b); purging caches then retrying",
+                "Cache corruption / truncated stream for %s (fullyCached=%b, containerCorruption=%b); purging caches then retrying",
                 currentMediaId,
                 isFullyDownloadedMedia,
+                isContainerCorruption,
             )
+
+            if (isContainerCorruption && hasAnyCachedData && ::downloadUtil.isInitialized) {
+                downloadUtil.corruptedDownloadIds.add(currentMediaId)
+            }
 
             playbackUrlCache.remove(currentMediaId)
             extractorPlaybackUrlCache.remove(currentMediaId)
@@ -7456,13 +7465,28 @@ class MusicService :
             scope.launch(Dispatchers.IO) {
                 // Always purge the streaming/player cache.
                 runCatching { playerCache.removeResource(currentMediaId) }
-                // Keep a complete offline download in place; deleting a user's saved download
-                // to recover from a read error is surprising. Only purge partial entries.
-                if (!isFullyDownloadedMedia) {
-                    runCatching { downloadCache.removeResource(currentMediaId) }
+                if (!isFullyDownloadedMedia || isContainerCorruption) {
+                    runCatching { downloadCache.removeResource(actualDownloadKey) }
+                    if (actualDownloadKey != currentMediaId) {
+                        runCatching { downloadCache.removeResource(currentMediaId) }
+                    }
+                    if (isContainerCorruption && isFullyDownloadedMedia) {
+                        Timber.tag("MusicService").w(
+                            "Removing corrupted offline download for %s and falling back to fresh network stream",
+                            currentMediaId,
+                        )
+                        runCatching {
+                            androidx.media3.exoplayer.offline.DownloadService.sendRemoveDownload(
+                                this@MusicService,
+                                ExoDownloadService::class.java,
+                                currentMediaId,
+                                false,
+                            )
+                        }
+                    }
                 } else {
                     Timber.tag("MusicService").w(
-                        "Keeping offline download for %s; corruption may require manual re-download",
+                        "Keeping offline download for %s; non-parser read error may require manual re-download",
                         currentMediaId,
                     )
                 }
@@ -7637,6 +7661,12 @@ class MusicService :
             SchemeRoutingDataSource(
                 cachedFactory = cachedFactory,
                 directFactory = directFactory,
+                shouldBypassCache = { dataSpec ->
+                    val key = dataSpec.key ?: return@SchemeRoutingDataSource false
+                    val baseId = key.substringBefore("|quality=")
+                    ::downloadUtil.isInitialized &&
+                        (key in downloadUtil.corruptedDownloadIds || baseId in downloadUtil.corruptedDownloadIds)
+                },
             )
         }
     }
@@ -8120,18 +8150,18 @@ class MusicService :
     }
 
     private fun isMediaFullyDownloaded(mediaId: String): Boolean {
-        if (::downloadUtil.isInitialized && downloadUtil.downloads.value[mediaId]?.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED) {
-            return true
+        if (::downloadUtil.isInitialized && mediaId in downloadUtil.corruptedDownloadIds) {
+            return false
         }
         val actualKey = findDownloadCacheKey(mediaId)
         val contentLength = runCatching {
             downloadCache.getContentMetadata(actualKey).get(ContentMetadata.KEY_CONTENT_LENGTH, -1L)
         }.getOrDefault(-1L)
-        if (contentLength > 0L && downloadCache.isCached(actualKey, 0L, contentLength)) {
-            return true
+        if (contentLength > 0L) {
+            return downloadCache.isCached(actualKey, 0L, contentLength)
         }
-        val spans = runCatching { downloadCache.getCachedSpans(actualKey) }.getOrNull()
-        return spans != null && spans.isNotEmpty() && spans.any { it.position == 0L }
+        return ::downloadUtil.isInitialized &&
+            downloadUtil.downloads.value[mediaId]?.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED
     }
 
     private fun getContinuousCachedLength(
@@ -8139,14 +8169,35 @@ class MusicService :
         position: Long,
         requestedLength: Long,
     ): Long {
+        val baseMediaId = mediaId.substringBefore("|quality=")
+        if (::downloadUtil.isInitialized &&
+            (mediaId in downloadUtil.corruptedDownloadIds || baseMediaId in downloadUtil.corruptedDownloadIds)
+        ) {
+            return 0L
+        }
         val targetEnd = position.saturatingAdd(requestedLength)
         var cursor = position
         val actualDownloadKey = findDownloadCacheKey(mediaId)
+        val downloadLength = runCatching {
+            downloadCache.getContentMetadata(actualDownloadKey).get(ContentMetadata.KEY_CONTENT_LENGTH, -1L)
+        }.getOrDefault(-1L)
+        val playerLength = runCatching {
+            playerCache.getContentMetadata(baseMediaId).get(ContentMetadata.KEY_CONTENT_LENGTH, -1L)
+        }.getOrDefault(-1L)
+        val downloadSpans = runCatching { downloadCache.getCachedSpans(actualDownloadKey).toList() }.getOrNull().orEmpty()
+        val playerSpans = runCatching { playerCache.getCachedSpans(baseMediaId).toList() }.getOrNull().orEmpty()
+        // Never stitch byte ranges across downloadCache and playerCache unless both report the
+        // exact same positive content length; mismatched formats corrupt WebM/MP4 containers.
+        val canMergeBothCaches = downloadLength > 0L && playerLength > 0L && downloadLength == playerLength
+        val chosenSpans =
+            when {
+                canMergeBothCaches -> downloadSpans + playerSpans
+                downloadSpans.any { it.position <= position && it.position.saturatingAdd(it.length) > position } -> downloadSpans
+                else -> playerSpans
+            }
         val spans =
-            (
-                runCatching { downloadCache.getCachedSpans(actualDownloadKey).toList() }.getOrNull().orEmpty() +
-                    runCatching { playerCache.getCachedSpans(mediaId).toList() }.getOrNull().orEmpty()
-            ).asSequence()
+            chosenSpans
+                .asSequence()
                 .filter { span -> span.position.saturatingAdd(span.length) > position }
                 .sortedBy { span -> span.position }
                 .toList()
@@ -8202,6 +8253,7 @@ class MusicService :
     private class SchemeRoutingDataSource(
         private val cachedFactory: DataSource.Factory,
         private val directFactory: DataSource.Factory,
+        private val shouldBypassCache: (DataSpec) -> Boolean = { false },
     ) : DataSource {
         private val transferListeners = mutableListOf<TransferListener>()
         private var delegate: DataSource? = null
@@ -8217,7 +8269,8 @@ class MusicService :
                 if (
                     normalizedScheme == "content" ||
                     normalizedScheme == "file" ||
-                    normalizedScheme == "android.resource"
+                    normalizedScheme == "android.resource" ||
+                    shouldBypassCache(dataSpec)
                 ) {
                     directFactory
                 } else {
