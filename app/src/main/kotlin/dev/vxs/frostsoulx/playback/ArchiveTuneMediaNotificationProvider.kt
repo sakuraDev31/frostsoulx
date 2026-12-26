@@ -52,6 +52,15 @@ class ArchiveTuneMediaNotificationProvider(
     private var lastActiveIndex = -1
     private var lastActiveWordCount = -1
 
+    @Volatile
+    private var liveMediaPanelEnabled = false
+
+    fun setLiveMediaPanelEnabled(enabled: Boolean) {
+        liveMediaPanelEnabled = enabled
+    }
+
+    fun isLiveMediaPanelEnabled(): Boolean = liveMediaPanelEnabled
+
     override fun createNotification(
         mediaSession: MediaSession,
         mediaButtonPreferences: ImmutableList<CommandButton>,
@@ -68,20 +77,26 @@ class ArchiveTuneMediaNotificationProvider(
         val original = mediaNotification.notification
         val originalDeleteIntent = original.deleteIntent
         val notification =
-            NotificationCompat.Builder(context, original)
-                // Rebuilding the notification with custom RemoteViews can otherwise drop the
-                // large icon that Media3 loaded through the session's CoilBitmapLoader.
-                .setLargeIcon(original.largeIcon)
-                .setContentText(lastLyricPrimary)
-                .setSubText(lastLyricSecondary)
-                .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-                .setCustomContentView(smallRemoteViews.apply {
-                    setTextViewText(R.id.notification_lyrics, lastLyricPrimary)
-                })
-                .setCustomBigContentView(bigRemoteViews.apply {
-                    setTextViewText(R.id.notification_lyrics, lastLyricLine)
-                })
-                .build()
+            if (liveMediaPanelEnabled) {
+                // Keep native MediaStyle intact so Android 13-17 SystemUI renders the live lyric
+                // title & "Song • Artist" subtitle directly inside the unified media panel card.
+                original
+            } else {
+                NotificationCompat.Builder(context, original)
+                    // Rebuilding the notification with custom RemoteViews can otherwise drop the
+                    // large icon that Media3 loaded through the session's CoilBitmapLoader.
+                    .setLargeIcon(original.largeIcon)
+                    .setContentText(lastLyricPrimary)
+                    .setSubText(lastLyricSecondary)
+                    .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+                    .setCustomContentView(smallRemoteViews.apply {
+                        setTextViewText(R.id.notification_lyrics, lastLyricPrimary)
+                    })
+                    .setCustomBigContentView(bigRemoteViews.apply {
+                        setTextViewText(R.id.notification_lyrics, lastLyricLine)
+                    })
+                    .build()
+            }
         if (originalDeleteIntent != null) {
             notification.deleteIntent = PendingIntent.getService(
                 context,

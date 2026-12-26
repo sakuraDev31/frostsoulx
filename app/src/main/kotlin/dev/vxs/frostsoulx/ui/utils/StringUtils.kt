@@ -59,7 +59,7 @@ fun formatLikeCount(count: Int): String {
 }
 
 private fun formatLikeValue(value: Double, suffix: String): String {
-    val formatted = DecimalFormat("0.##", DecimalFormatSymbols(Locale.US)).format(value)
+    val formatted = DecimalFormat("0.#", DecimalFormatSymbols(Locale.US)).format(value)
     return "$formatted$suffix"
 }
 

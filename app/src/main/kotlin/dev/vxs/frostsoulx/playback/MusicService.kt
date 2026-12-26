@@ -130,6 +130,7 @@ import dev.vxs.frostsoulx.MainActivity
 import dev.vxs.frostsoulx.R
 import dev.vxs.frostsoulx.aod.ACTION_AOD_MODE
 import dev.vxs.frostsoulx.constants.AodAutoStartScreenOffKey
+import dev.vxs.frostsoulx.constants.MediaPanelLiveLyricsKey
 import dev.vxs.frostsoulx.constants.TogetherCustomBearerTokenKey
 import dev.vxs.frostsoulx.constants.TogetherCustomServerUrlKey
 import dev.vxs.frostsoulx.cast.CastMediaItemResolver
@@ -677,6 +678,7 @@ class MusicService :
     private var crossfadePlaybackRequested = false
     private var lyricsPreloadManager: LyricsPreloadManager? = null
     private lateinit var lyricsNotificationProvider: ArchiveTuneMediaNotificationProvider
+    private lateinit var mediaPanelLyricsPlayer: MediaPanelLyricsForwardingPlayer
     private val lyricsHandler = Handler(Looper.getMainLooper())
     private var lyricsUpdateRunnable: Runnable? = null
         private var lyricsDocumentMediaId: String? = null
@@ -1403,9 +1405,10 @@ class MusicService :
             toggleStartRadio = ::toggleStartRadio
             toggleLibrary = ::toggleLibrary
         }
+        mediaPanelLyricsPlayer = MediaPanelLyricsForwardingPlayer(player)
         mediaSession =
             MediaLibrarySession
-                .Builder(this, player, mediaLibrarySessionCallback)
+                .Builder(this, mediaPanelLyricsPlayer, mediaLibrarySessionCallback)
                 .setSessionActivity(
                     PendingIntent.getActivity(
                         this,
@@ -1421,6 +1424,16 @@ class MusicService :
                 smallIconResId = R.drawable.small_icon,
             )
         setMediaNotificationProvider(lyricsNotificationProvider)
+        scope.launch {
+            dataStore.data
+                .map { it[MediaPanelLiveLyricsKey] ?: true }
+                .distinctUntilChanged()
+                .collect { enabled ->
+                    lyricsNotificationProvider.setLiveMediaPanelEnabled(enabled)
+                    mediaPanelLyricsPlayer.setEnabled(enabled)
+                    refreshPlaybackNotification()
+                }
+        }
 
         updateNotification()
         player.repeatMode = REPEAT_MODE_OFF
@@ -7393,14 +7406,7 @@ class MusicService :
             isPlaying = player.isPlaying,
             isSeeking = isSeekDiscontinuity,
         )
-        if (
-            ::lyricsNotificationProvider.isInitialized &&
-                lyricsNotificationProvider.updateLyricsState(
-                    state = lyricsSynchronizationEngine.state.value,
-                )
-        ) {
-            refreshPlaybackNotification()
-        }
+        publishLyricsToMediaNotification()
         if (isSeekDiscontinuity) {
             val oldItem =
                 oldPosition.mediaItemIndex
@@ -9103,13 +9109,27 @@ class MusicService :
     }
 
     private fun publishLyricsToMediaNotification() {
-        if (
-            ::lyricsNotificationProvider.isInitialized &&
-                lyricsNotificationProvider.updateLyricsState(
-                    state = lyricsSynchronizationEngine.state.value,
-                )
-        ) {
-            refreshPlaybackNotification()
+        val state = lyricsSynchronizationEngine.state.value
+        val panelChanged =
+            if (::mediaPanelLyricsPlayer.isInitialized) {
+                mediaPanelLyricsPlayer.updateLyricState(state)
+            } else {
+                false
+            }
+        val legacyChanged =
+            if (::lyricsNotificationProvider.isInitialized) {
+                lyricsNotificationProvider.updateLyricsState(state = state)
+            } else {
+                false
+            }
+        if (::lyricsNotificationProvider.isInitialized) {
+            if (lyricsNotificationProvider.isLiveMediaPanelEnabled()) {
+                if (panelChanged) {
+                    refreshPlaybackNotification()
+                }
+            } else if (legacyChanged) {
+                refreshPlaybackNotification()
+            }
         }
     }
 
@@ -9169,6 +9189,9 @@ class MusicService :
         }
         aodLaunchWakeLock = null
         cancelAodLaunchNotification()
+        if (::mediaPanelLyricsPlayer.isInitialized) {
+            mediaPanelLyricsPlayer.release()
+        }
         try {
             scope.launch { stopTogetherInternal() }
         } catch (_: Exception) {

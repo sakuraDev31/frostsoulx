@@ -135,6 +135,7 @@ internal fun FSLyrics(
     onOpenAudioOutput: () -> Unit = {},
     onRefetchLyrics: () -> Unit = {},
     isRefetchingLyrics: Boolean = false,
+    backdropHazeState: HazeState? = null,
     modifier: Modifier = Modifier,
 ) {
     val applicationContext = LocalContext.current.applicationContext
@@ -156,13 +157,14 @@ internal fun FSLyrics(
     val dynamicAccent = rememberFrostSoulDynamicAccent()
     val coroutineScope = rememberCoroutineScope()
     val translatorLanguages = remember(applicationContext) { TranslatorLanguages.load(applicationContext) }
-    var languageMenuExpanded by remember(rawLyrics) { mutableStateOf(false) }
-    var showTranslation by remember(rawLyrics) { mutableStateOf(false) }
-    var selectedLanguageCode by remember(rawLyrics) { mutableStateOf("ENGLISH") }
-    var translatedLines by remember(rawLyrics) { mutableStateOf<Map<Int, String>>(emptyMap()) }
-    var isTranslating by remember(rawLyrics) { mutableStateOf(false) }
-    var showOffsetDialog by remember(document?.songId) { mutableStateOf(false) }
-    var draftOffsetMs by remember(document?.songId, document?.offsetMs) {
+    val songKey = "${document?.songId.orEmpty()}|$title|$artist"
+    var languageMenuExpanded by remember(songKey) { mutableStateOf(false) }
+    var showTranslation by remember(songKey) { mutableStateOf(false) }
+    var selectedLanguageCode by remember(songKey) { mutableStateOf("ENGLISH") }
+    var translatedLines by remember(songKey) { mutableStateOf<Map<Int, String>>(emptyMap()) }
+    var isTranslating by remember(songKey) { mutableStateOf(false) }
+    var showOffsetDialog by remember(songKey) { mutableStateOf(false) }
+    var draftOffsetMs by remember(songKey, document?.offsetMs) {
         mutableStateOf(document?.offsetMs ?: 0L)
     }
     val lyricsRepository = remember(applicationContext) {
@@ -368,6 +370,7 @@ internal fun FSLyrics(
 
         FrostSoulLyricsBottomControls(
             lyricsHazeState = lyricsHazeState,
+            backdropHazeState = backdropHazeState,
             accent = dynamicAccent,
             onToggleLike = onToggleLike,
             onRefetchLyrics = onRefetchLyrics,
@@ -407,7 +410,7 @@ internal fun FSLyrics(
             exit = fadeOut(tween(150)),
             modifier = Modifier.fillMaxSize(),
         ) {
-            val hazeState = LocalFrostSoulHazeState.current
+            val hazeState = backdropHazeState ?: LocalFrostSoulHazeState.current
             Box(
                 modifier =
                     Modifier
@@ -463,9 +466,10 @@ internal fun FSLyrics(
                         )
                         Slider(
                             value = draftOffsetMs.toFloat(),
-                            onValueChange = { draftOffsetMs = it.toLong() },
+                            onValueChange = { raw ->
+                                draftOffsetMs = (Math.round(raw / 50f) * 50L).coerceIn(-5_000L, 5_000L)
+                            },
                             valueRange = -5_000f..5_000f,
-                            steps = 99,
                             colors = SliderDefaults.colors(
                                 thumbColor = offsetAccent,
                                 activeTrackColor = offsetAccent,
@@ -519,6 +523,7 @@ internal fun FSLyrics(
 @Composable
 private fun BoxScope.FrostSoulLyricsBottomControls(
     lyricsHazeState: HazeState,
+    backdropHazeState: HazeState?,
     accent: Color,
     onToggleLike: () -> Unit,
     onRefetchLyrics: () -> Unit,
@@ -538,15 +543,16 @@ private fun BoxScope.FrostSoulLyricsBottomControls(
     val (glassGrain) = rememberPreference(GlassGrainIntensityKey, defaultValue = 0.35f)
     val (glassBlurRadius) = rememberPreference(BlurRadiusKey, defaultValue = 32f)
     val safeGrain = glassGrain.coerceIn(0f, 1f)
-    val safeBlur = glassBlurRadius.coerceIn(12f, 64f)
+    val safeBlur = glassBlurRadius.coerceIn(22f, 52f)
     val dockShape = RoundedCornerShape(29.dp)
-    val hazeInput = remember(lyricsHazeState) { HazeInput.Sources(lyricsHazeState) }
+    val dockHazeSource = backdropHazeState ?: lyricsHazeState
+    val hazeInput = remember(dockHazeSource) { HazeInput.Sources(dockHazeSource) }
     val blurStyle = remember(safeBlur, safeGrain) {
         HazeBlurStyle {
             blurRadius(safeBlur.dp)
-            noiseFactor((safeGrain * 0.12f).coerceIn(0f, 0.12f))
-            backgroundColor(Color.Transparent)
-            fallbackColorEffect(HazeColorEffect.tint(Color(0xFF14161B).copy(alpha = 0.72f)))
+            noiseFactor((safeGrain * 0.14f).coerceIn(0f, 0.14f))
+            backgroundColor(Color(0xFF141219).copy(alpha = 0.28f))
+            fallbackColorEffect(HazeColorEffect.tint(Color(0xFF16141C).copy(alpha = 0.68f)))
         }
     }
 
@@ -569,9 +575,9 @@ private fun BoxScope.FrostSoulLyricsBottomControls(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.09f),
-                            accent.copy(alpha = 0.09f),
-                            Color.Black.copy(alpha = 0.28f),
+                            Color.White.copy(alpha = 0.13f),
+                            accent.copy(alpha = 0.10f),
+                            Color(0xFF100E15).copy(alpha = 0.42f),
                         ),
                     ),
                 )

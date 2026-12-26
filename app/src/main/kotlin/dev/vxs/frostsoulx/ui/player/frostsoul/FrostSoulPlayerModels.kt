@@ -182,6 +182,7 @@ internal data class FrostSoulPlayerActions(
     val onSkipNext: () -> Unit,
     val onToggleRepeat: () -> Unit = {},
     val onToggleShuffle: () -> Unit = {},
+    val onSetPlaybackMode: (repeatMode: Int, shuffleEnabled: Boolean) -> Unit = { _, _ -> },
     val onSeek: (Long) -> Unit,
     val onToggleLike: () -> Unit,
     val onOpenAudioOutput: () -> Unit = {},

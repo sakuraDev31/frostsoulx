@@ -94,6 +94,7 @@ import dev.vxs.frostsoulx.constants.LyricsRomanizeKoreanKey
 import dev.vxs.frostsoulx.constants.LyricsRomanizeOtherLanguagesKey
 import dev.vxs.frostsoulx.constants.LyricsScrollKey
 import dev.vxs.frostsoulx.constants.LyricsTextSizeKey
+import dev.vxs.frostsoulx.constants.MediaPanelLiveLyricsKey
 import dev.vxs.frostsoulx.constants.PreferredLyricsProvider
 import dev.vxs.frostsoulx.constants.PreloadQueueLyricsEnabledKey
 import dev.vxs.frostsoulx.constants.QueueLyricsPreloadCountKey
@@ -203,6 +204,11 @@ fun LyricsSettings(
             deserializeLyricsProviderOrder(providerOrderStr)
         }
     val (lyricsLineBlur, onLyricsLineBlurChange) = rememberPreference(LyricsLineBlurKey, defaultValue = true)
+    val (mediaPanelLiveLyrics, onMediaPanelLiveLyricsChange) =
+        rememberPreference(
+            MediaPanelLiveLyricsKey,
+            defaultValue = true,
+        )
     val (lyricsRomanizeJapanese, onLyricsRomanizeJapaneseChange) = rememberPreference(LyricsRomanizeJapaneseKey, defaultValue = true)
     val (lyricsRomanizeKorean, onLyricsRomanizeKoreanChange) = rememberPreference(LyricsRomanizeKoreanKey, defaultValue = true)
     val (lyricsRomanizeChinese, onLyricsRomanizeChineseChange) = rememberPreference(LyricsRomanizeChineseKey, defaultValue = true)
@@ -431,6 +437,16 @@ fun LyricsSettings(
                     icon = { Icon(painterResource(R.drawable.lyrics), null) },
                     checked = lyricsLineBlur,
                     onCheckedChange = onLyricsLineBlurChange,
+                )
+            }
+
+            item {
+                SwitchPreference(
+                    title = { Text(stringResource(R.string.media_panel_live_lyrics)) },
+                    description = stringResource(R.string.media_panel_live_lyrics_desc),
+                    icon = { Icon(painterResource(R.drawable.lyrics), null) },
+                    checked = mediaPanelLiveLyrics,
+                    onCheckedChange = onMediaPanelLiveLyricsChange,
                 )
             }
 

@@ -41,10 +41,16 @@ import dev.vxs.frostsoulx.ui.frostsoul.rememberFrostSoulDynamicAccent
 import dev.vxs.frostsoulx.ui.frostsoul.rememberMaterialSystemTint
 import dev.vxs.frostsoulx.ui.screens.settings.spatial.ContrastGuard
 import androidx.compose.ui.draw.shadow
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.DpOffset
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.background
@@ -257,6 +263,7 @@ internal fun FrostSoulPlayer(
         }
     }
 
+    val playerBackdropHazeState = rememberHazeState()
     Box(
         modifier =
             modifier
@@ -264,14 +271,20 @@ internal fun FrostSoulPlayer(
                 .background(Color.Black)
 ,
         ) {
-            FrostSoulDynamicBackground(
-                artworkUrl = uiState.track.artworkUrl,
-                playerDesignStyle = playerDesignStyle,
-                playerBackgroundStyle = uiState.playerBackgroundStyle,
-                blurRadius = uiState.blurRadius,
-                palette = uiState.palette,
-                moodSeed = "${uiState.track.title} ${uiState.track.artist} ${uiState.track.album}",
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hazeSource(playerBackdropHazeState),
+            ) {
+                FrostSoulDynamicBackground(
+                    artworkUrl = uiState.track.artworkUrl,
+                    playerDesignStyle = playerDesignStyle,
+                    playerBackgroundStyle = uiState.playerBackgroundStyle,
+                    blurRadius = uiState.blurRadius,
+                    palette = uiState.palette,
+                    moodSeed = "${uiState.track.title} ${uiState.track.artist} ${uiState.track.album}",
+                )
+            }
             Box(
             modifier =
                 Modifier
@@ -377,6 +390,7 @@ internal fun FrostSoulPlayer(
                                 onOpenAudioOutput = actions.onOpenAudioOutput,
                                 onRefetchLyrics = actions.onRefetchLyrics,
                                 isRefetchingLyrics = actions.isRefetchingLyrics,
+                                backdropHazeState = playerBackdropHazeState,
                             )
 
                         FrostSoulPage.MainPlayer ->
@@ -1109,21 +1123,15 @@ internal fun FSPlayerControls(
             // Repeat and queue are toggle-style controls, so they keep a soft container to make
             // their active/inactive state readable at a glance (also bumped up in size for a
             // sturdier touch target, matching the reference design).
-            FSIconButton(
-                painter = painterResource(
-                    when {
-                        state.shuffleModeEnabled -> R.drawable.shuffle_on
-                        state.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE -> R.drawable.repeat_one
-                        else -> R.drawable.repeat
-                    },
-                ),
-                contentDescription = if (state.shuffleModeEnabled) "Shuffle is on" else "Toggle repeat mode",
-                onClick = if (state.shuffleModeEnabled) actions.onToggleShuffle else actions.onToggleRepeat,
-                active = state.shuffleModeEnabled || state.repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF,
+            FSPlaybackModeButton(
+                repeatMode = state.repeatMode,
+                shuffleEnabled = state.shuffleModeEnabled,
+                accent = state.palette.accent,
                 buttonSize = 36.dp,
                 iconSize = 19.dp,
-                showContainer = false,
-                forceWhite = true,
+                inactiveTint = Color(0xFFD7DBE0),
+                activeTint = Color.White,
+                onSetPlaybackMode = actions.onSetPlaybackMode,
             )
             FSIconButton(
                 painter = painterResource(R.drawable.skip_previous),
@@ -1161,6 +1169,171 @@ internal fun FSPlayerControls(
                 tintOverride = Color(0xFFD7DBE0),
             )
         }
+    }
+}
+
+@Composable
+private fun FSPlaybackModeButton(
+    repeatMode: Int,
+    shuffleEnabled: Boolean,
+    accent: Color,
+    buttonSize: androidx.compose.ui.unit.Dp,
+    iconSize: androidx.compose.ui.unit.Dp,
+    inactiveTint: Color,
+    activeTint: Color,
+    onSetPlaybackMode: (repeatMode: Int, shuffleEnabled: Boolean) -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    val isLoopOne = !shuffleEnabled && repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE
+    val isLoopAll = !shuffleEnabled && repeatMode == androidx.media3.common.Player.REPEAT_MODE_ALL
+    val isActive = shuffleEnabled || isLoopOne || isLoopAll
+    val iconRes = when {
+        shuffleEnabled -> R.drawable.shuffle_on
+        isLoopOne -> R.drawable.repeat_one
+        else -> R.drawable.repeat
+    }
+    val contentDescription = when {
+        shuffleEnabled -> "Shuffle is on (hold for options)"
+        isLoopOne -> "Loop 1 is on (hold for options)"
+        isLoopAll -> "Loop playlist is on (hold for options)"
+        else -> "Playback mode off (tap to cycle, hold for options)"
+    }
+
+    Box(contentAlignment = Alignment.Center) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(buttonSize)
+                .springPressFeedback(
+                    interactionSource = interactionSource,
+                    pressedScale = SpringFeedbackDefaults.IconPressScale,
+                )
+                .clip(CircleShape)
+                .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = {
+                        when {
+                            shuffleEnabled -> onSetPlaybackMode(
+                                androidx.media3.common.Player.REPEAT_MODE_OFF,
+                                false,
+                            )
+                            isLoopOne -> onSetPlaybackMode(
+                                androidx.media3.common.Player.REPEAT_MODE_OFF,
+                                true,
+                            )
+                            isLoopAll -> onSetPlaybackMode(
+                                androidx.media3.common.Player.REPEAT_MODE_ONE,
+                                false,
+                            )
+                            else -> onSetPlaybackMode(
+                                androidx.media3.common.Player.REPEAT_MODE_ALL,
+                                false,
+                            )
+                        }
+                    },
+                    onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        menuExpanded = true
+                    },
+                ),
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = contentDescription,
+                tint = if (isActive) activeTint else inactiveTint.copy(alpha = 0.78f),
+                modifier = Modifier.size(iconSize),
+            )
+        }
+
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+            offset = DpOffset(0.dp, (-10).dp),
+            containerColor = Color(0xFF14161D).copy(alpha = 0.94f),
+            shape = RoundedCornerShape(18.dp),
+            border = androidx.compose.foundation.BorderStroke(0.9.dp, Color.White.copy(alpha = 0.14f)),
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            ) {
+                PlaybackModeMenuOption(
+                    iconRes = R.drawable.repeat,
+                    label = "Loop playlist",
+                    selected = isLoopAll,
+                    accent = accent,
+                    onClick = {
+                        onSetPlaybackMode(androidx.media3.common.Player.REPEAT_MODE_ALL, false)
+                        menuExpanded = false
+                    },
+                )
+                PlaybackModeMenuOption(
+                    iconRes = R.drawable.repeat_one,
+                    label = "Loop 1",
+                    selected = isLoopOne,
+                    accent = accent,
+                    onClick = {
+                        onSetPlaybackMode(androidx.media3.common.Player.REPEAT_MODE_ONE, false)
+                        menuExpanded = false
+                    },
+                )
+                PlaybackModeMenuOption(
+                    iconRes = if (shuffleEnabled) R.drawable.shuffle_on else R.drawable.shuffle,
+                    label = "Shuffle",
+                    selected = shuffleEnabled,
+                    accent = accent,
+                    onClick = {
+                        onSetPlaybackMode(androidx.media3.common.Player.REPEAT_MODE_OFF, true)
+                        menuExpanded = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaybackModeMenuOption(
+    iconRes: Int,
+    label: String,
+    selected: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+) {
+    val optionShape = RoundedCornerShape(12.dp)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .widthIn(min = 148.dp)
+            .clip(optionShape)
+            .background(if (selected) accent.copy(alpha = 0.20f) else Color.Transparent, optionShape)
+            .border(
+                width = if (selected) 0.9.dp else 0.dp,
+                color = if (selected) accent.copy(alpha = 0.45f) else Color.Transparent,
+                shape = optionShape,
+            )
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = if (selected) accent else Color.White.copy(alpha = 0.86f),
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = label,
+            color = if (selected) Color.White else Color.White.copy(alpha = 0.86f),
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+        )
     }
 }
 
@@ -2134,25 +2307,16 @@ private fun FrostSoulImmersiveControls(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val repeatActive = state.repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF
-            val shuffleActive = state.shuffleModeEnabled
-            androidx.compose.material3.IconButton(
-                onClick = if (shuffleActive) actions.onToggleShuffle else actions.onToggleRepeat,
-                modifier = Modifier.size(48.dp),
-            ) {
-                Icon(
-                    painterResource(
-                        when {
-                            shuffleActive -> R.drawable.shuffle_on
-                            state.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE -> R.drawable.repeat_one
-                            else -> R.drawable.repeat
-                        },
-                    ),
-                    if (shuffleActive) "Shuffle is on" else "Toggle repeat mode",
-                    tint = if (shuffleActive || repeatActive) accent else Color.White.copy(alpha = 0.78f),
-                    modifier = Modifier.size(26.dp),
-                )
-            }
+            FSPlaybackModeButton(
+                repeatMode = state.repeatMode,
+                shuffleEnabled = state.shuffleModeEnabled,
+                accent = accent,
+                buttonSize = 48.dp,
+                iconSize = 26.dp,
+                inactiveTint = Color.White,
+                activeTint = accent,
+                onSetPlaybackMode = actions.onSetPlaybackMode,
+            )
             androidx.compose.material3.IconButton(
                 onClick = actions.onSkipPrevious,
                 enabled = state.canSkipPrevious,
@@ -2211,50 +2375,61 @@ private fun FrostSoulFullPlayerLikeButton(
     val tint = if (isLiked) Color(0xFFFF3B4D) else if (flatCount) Color.White.copy(alpha = 0.92f) else {
         if (FrostSoulTheme.colors.background.luminance() > 0.5f) Color.Black else Color(0xFFD7DBE0)
     }
-    // Count now lives in a small cutout badge tucked into the heart's top-right corner
-    // (QQ Music-style) instead of sitting as separate text to the icon's right.
-    Box(
+    val count = likeCount ?: 0
+    val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = modifier
-            .size(42.dp)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+            .height(40.dp)
+            .springPressFeedback(
+                interactionSource = interactionSource,
+                pressedScale = SpringFeedbackDefaults.CompactPressScale,
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 4.dp),
     ) {
+        if (count > 0) {
+            if (flatCount) {
+                Text(
+                    text = formatLikeCount(count),
+                    color = Color.White.copy(alpha = 0.80f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            } else {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.09f), CircleShape)
+                        .border(0.8.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = formatLikeCount(count),
+                        color = tint,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+        }
         Icon(
             painter = painterResource(if (isLiked) R.drawable.favorite else R.drawable.favorite_border),
             contentDescription = if (isLiked) "Unlike track" else "Like track",
             tint = tint,
-            modifier = Modifier.size(25.dp),
+            modifier = Modifier.size(24.dp),
         )
-        val count = likeCount ?: 0
-        if (count > 0 && flatCount) {
-            Text(
-                text = formatLikeCount(count),
-                color = Color.White.copy(alpha = 0.78f),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 12.dp, y = (-1).dp),
-            )
-        }
-        if (count > 0 && !flatCount) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 5.dp, y = (-1).dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(FrostSoulTheme.colors.background.copy(alpha = 0.92f))
-                    .padding(horizontal = 4.dp, vertical = 1.dp),
-            ) {
-                Text(
-                    text = formatLikeCount(count),
-                    color = tint,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
     }
 }
 
@@ -3335,7 +3510,7 @@ private val FrostSoulPaletteCache =
 /** Only used when no artwork palette is available. */
 private val FrostSoulQueueFallbackAccent = Color(0xFF20B486)
 
-/** Select actual artwork swatches, not hue-shifted gradient filler colors. Runs off-main. */
+/** Select actual artwork swatches; fall back to an analogous partner hue when monochrome/single-tone so fluid motion never collapses. Runs off-main. */
 private fun extractGlowColors(palette: Palette): List<Color> {
     val swatches = palette.swatches.sortedByDescending { it.population }
     // Prefer vibrant/dominant swatches with real chroma over a dark/muted background
@@ -3354,16 +3529,40 @@ private fun extractGlowColors(palette: Palette): List<Color> {
         val r = candidate.red - primary.red
         val g = candidate.green - primary.green
         val b = candidate.blue - primary.blue
-        r * r + g * g + b * b > 0.035f
-    }?.let { Color(it.rgb) } ?: primary
+        r * r + g * g + b * b > 0.022f
+    }?.let { Color(it.rgb) } ?: derivePartnerGlowColor(primary)
     return listOf(primary, secondary)
+}
+
+/** Synthesize a distinct analogous companion color when artwork is single-hue or moody. */
+private fun derivePartnerGlowColor(primary: Color): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(primary.toArgb(), hsv)
+    if (hsv[1] > 0.08f) {
+        hsv[0] = (hsv[0] + 34f) % 360f
+        hsv[1] = (hsv[1] * 1.10f).coerceIn(0.28f, 0.96f)
+        hsv[2] = (hsv[2] * 0.86f).coerceIn(0.45f, 0.92f)
+    } else {
+        // Neutral/B&W cover: pair with a cooler smoky slate highlight so motion stays visible.
+        hsv[0] = 215f
+        hsv[1] = 0.22f
+        hsv[2] = (hsv[2] * 0.78f).coerceIn(0.32f, 0.68f)
+    }
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
+private fun ensureDistinctGlowPair(primary: Color, secondary: Color): Color {
+    val r = secondary.red - primary.red
+    val g = secondary.green - primary.green
+    val b = secondary.blue - primary.blue
+    return if (r * r + g * g + b * b < 0.018f) derivePartnerGlowColor(primary) else secondary
 }
 
 private object FluidGlowSpec {
     const val Columns = 24
     const val Rows = 18
-    const val FrameIntervalNanos = 33_333_333L
-    const val CycleSeconds = 48f
+    const val FrameIntervalNanos = 16_666_667L
+    const val CycleSeconds = 18f
 }
 
 private val GlowTwoPi = (2.0 * Math.PI).toFloat()
@@ -3404,10 +3603,10 @@ private class VinylGlowMesh {
                 val i = row * stride + column
                 val x = column.toFloat() / FluidGlowSpec.Columns
                 val y = row.toFloat() / FluidGlowSpec.Rows
-                waveSin[i] = sin(x * 6f + y * 4f)
-                waveCos[i] = cos(x * 6f + y * 4f)
-                curlSin[i] = sin(x * 10f - y * 7f)
-                curlCos[i] = cos(x * 10f - y * 7f)
+                waveSin[i] = sin(x * 5.2f + y * 3.8f)
+                waveCos[i] = cos(x * 5.2f + y * 3.8f)
+                curlSin[i] = sin(x * 8.6f - y * 6.4f)
+                curlCos[i] = cos(x * 8.6f - y * 6.4f)
             }
         }
         var offset = 0
@@ -3440,18 +3639,18 @@ private class VinylGlowMesh {
                 for (column in 0..FluidGlowSpec.Columns) {
                     val i = row * stride + column
                     positions[i * 2] = column.toFloat() / FluidGlowSpec.Columns * w
-                    // Bottom-anchored wash, with the top feather disappearing below the record.
-                    positions[i * 2 + 1] = (0.36f + row.toFloat() / FluidGlowSpec.Rows * 0.64f) * h
+                    // Rise up softly behind the cover while keeping the top header dark and legible.
+                    positions[i * 2 + 1] = (0.18f + row.toFloat() / FluidGlowSpec.Rows * 0.82f) * h
                 }
             }
         }
-        // Integer harmonics keep the faster 48-second phase wrap seamless.
-        val flowSin = sin(phase * 5f)
-        val flowCos = cos(phase * 5f)
+        // Integer harmonics keep the 18-second phase wrap perfectly seamless.
+        val flowSin = sin(phase * 2f)
+        val flowCos = cos(phase * 2f)
         val mixSin = sin(-phase * 3f)
         val mixCos = cos(-phase * 3f)
-        val breath = sin(phase * 6f)
-        val drift = sin(phase * 6f) * 0.14f
+        val breath = sin(phase * 2f)
+        val drift = sin(phase) * 0.28f
         val red = primary.red * 255f
         val green = primary.green * 255f
         val blue = primary.blue * 255f
@@ -3465,10 +3664,10 @@ private class VinylGlowMesh {
                 val x = column.toFloat() / FluidGlowSpec.Columns
                 val fold = waveSin[i] * flowCos + waveCos[i] * flowSin
                 val curl = curlSin[i] * mixCos + curlCos[i] * mixSin
-                val mix = glowSmoothStep(0.12f, 0.88f, x + fold * 0.30f + curl * 0.14f + drift)
-                val rise = y + fold * 0.075f + breath * 0.045f
-                val envelope = glowSmoothStep(0f, 0.30f, y) * glowSmoothStep(0.02f, 0.78f, rise)
-                val alpha = (255f * envelope * (0.90f + 0.045f * breath)).toInt().coerceIn(0, 255)
+                val mix = glowSmoothStep(0.08f, 0.92f, x + fold * 0.38f + curl * 0.24f + drift)
+                val rise = y + fold * 0.12f + breath * 0.08f
+                val envelope = glowSmoothStep(0f, 0.26f, y) * glowSmoothStep(0.04f, 0.72f, rise)
+                val alpha = (255f * envelope * (0.86f + 0.12f * breath)).toInt().coerceIn(0, 255)
                 colors[i] = android.graphics.Color.argb(
                     alpha,
                     (red + redDelta * mix).toInt().coerceIn(0, 255),
@@ -3499,21 +3698,20 @@ private fun VinylFluidGlow(animated: Boolean, primary: State<Color>, secondary: 
         val durationScale = coroutineContext[MotionDurationScale]
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             snapshotFlow { durationScale?.scaleFactor ?: 1f }.collectLatest { scale ->
-                if (scale <= 0f) return@collectLatest
+                val effectiveScale = if (scale > 0f) scale else 1f
                 var previousFrame = 0L
                 while (isActive) {
                     withFrameNanos { now ->
                         if (previousFrame == 0L) previousFrame = now
                         val elapsed = now - previousFrame
                         if (elapsed >= FluidGlowSpec.FrameIntervalNanos) {
-                            // Resume from the same phase; never catch up after suspension/jank.
+                            // Resume from the same phase; never jump after suspension/jank.
                             val seconds = elapsed.coerceAtMost(100_000_000L) / 1_000_000_000f
                             phase.floatValue = (phase.floatValue + seconds * GlowTwoPi /
-                                (FluidGlowSpec.CycleSeconds * scale)) % GlowTwoPi
+                                (FluidGlowSpec.CycleSeconds * effectiveScale)) % GlowTwoPi
                             previousFrame = now
                         }
                     }
-                    delay(24L)
                 }
             }
         }
@@ -3546,12 +3744,12 @@ private val GradientBackgroundStyles: Set<PlayerBackgroundStyle> =
 
 private const val GlowTransitionDurationMs = 850
 
-/** Lift artwork pigments for OLED visibility; preserve hue and leave neutral artwork neutral. */
+/** Lift artwork pigments for OLED visibility; preserve hue and leave neutral artwork smoky. */
 private fun glowTone(color: Color): Color {
     val hsv = FloatArray(3)
     android.graphics.Color.colorToHSV(color.toArgb(), hsv)
-    if (hsv[1] > 0.12f) hsv[1] = (hsv[1] * 1.18f).coerceAtMost(0.95f)
-    hsv[2] = hsv[2].coerceIn(0.62f, 0.96f)
+    if (hsv[1] > 0.10f) hsv[1] = (hsv[1] * 1.28f).coerceAtMost(0.96f)
+    hsv[2] = hsv[2].coerceIn(0.68f, 0.98f)
     return Color(android.graphics.Color.HSVToColor(hsv))
 }
 
@@ -3585,10 +3783,11 @@ private fun FrostSoulDynamicBackground(
     }
     val shouldRenderArtworkBlur = (isBlur || isImmersiveArtwork) && artworkRequest != null
 
-    // Palette colors crossfade only when artwork changes; the fluid motion below then works with
-    // those stable two-color endpoints instead of continuously chasing extraction updates.
+    // Palette colors crossfade only when artwork changes; keep endpoints distinct so motion stays vivid.
     val primaryTarget = remember(palette) { glowTone(palette.artworkPrimary) }
-    val secondaryTarget = remember(palette) { glowTone(palette.artworkSecondary) }
+    val secondaryTarget = remember(palette, primaryTarget) {
+        ensureDistinctGlowPair(primaryTarget, glowTone(palette.artworkSecondary))
+    }
     val primary = animateColorAsState(
         targetValue = primaryTarget,
         animationSpec = tween(GlowTransitionDurationMs),

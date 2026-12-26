@@ -3786,38 +3786,45 @@ internal fun SharedColorWash(
     modifier: Modifier = Modifier,
 ) {
     val transition = rememberInfiniteTransition(label = "shared-color-wash")
-    val breath by transition.animateFloat(
+    val phase by transition.animateFloat(
         initialValue = 0f,
-        targetValue = 1f,
+        targetValue = (2.0 * Math.PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(5200, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
+            animation = tween(14_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
         ),
-        label = "shared-color-wash-breath",
+        label = "shared-color-wash-phase",
     )
     val primary = colors.getOrElse(0) { Color(0xFF303030) }
-    val secondary = colors.getOrElse(1) { Color(0xFF171717) }
+    val secondary = colors.getOrElse(1) { primary }
 
     androidx.compose.foundation.Canvas(modifier = modifier) {
-        val strength = 0.045f + breath * 0.105f
-        val secondaryStrength = strength * 0.58f
-        val radius = size.width * (1.18f + breath * 0.10f)
-        val lowerBandTop = size.height * 0.18f
-        val primaryCenter = Offset(size.width * 0.33f, size.height * 1.08f)
-        val secondaryCenter = Offset(size.width * 0.78f, size.height * 1.12f)
+        val driftX = kotlin.math.sin(phase)
+        val driftY = kotlin.math.cos(phase * 2f)
+        val primaryStrength = 0.24f + ((driftY + 1f) * 0.5f) * 0.16f
+        val secondaryStrength = 0.18f + ((1f - driftY) * 0.5f) * 0.14f
+        val radius = size.width * (1.12f + driftX * 0.08f)
+        val primaryCenter = Offset(
+            size.width * (0.46f + driftX * 0.28f),
+            size.height * (0.86f + driftY * 0.12f),
+        )
+        val secondaryCenter = Offset(
+            size.width * (0.54f - driftX * 0.30f),
+            size.height * (0.76f - driftY * 0.14f),
+        )
 
         drawRect(
             brush = Brush.verticalGradient(
-                0f to Color.Black.copy(alpha = 0.98f),
-                lowerBandTop / size.height to Color.Black.copy(alpha = 0.82f),
-                1f to Color.Black.copy(alpha = 0.16f),
+                0f to Color.Black.copy(alpha = 0.92f),
+                0.35f to Color.Black.copy(alpha = 0.68f),
+                1f to Color.Black.copy(alpha = 0.18f),
             ),
         )
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    primary.copy(alpha = strength),
-                    primary.copy(alpha = strength * 0.50f),
+                    primary.copy(alpha = primaryStrength),
+                    primary.copy(alpha = primaryStrength * 0.52f),
                     Color.Transparent,
                 ),
                 center = primaryCenter,
@@ -3830,13 +3837,13 @@ internal fun SharedColorWash(
             brush = Brush.radialGradient(
                 colors = listOf(
                     secondary.copy(alpha = secondaryStrength),
-                    secondary.copy(alpha = secondaryStrength * 0.42f),
+                    secondary.copy(alpha = secondaryStrength * 0.48f),
                     Color.Transparent,
                 ),
                 center = secondaryCenter,
-                radius = radius * 0.94f,
+                radius = radius * 0.95f,
             ),
-            radius = radius * 0.94f,
+            radius = radius * 0.95f,
             center = secondaryCenter,
         )
     }

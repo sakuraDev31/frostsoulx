@@ -719,6 +719,7 @@ val LyricsTextSizeKey = floatPreferencesKey("lyricsTextSize")
 val LyricsLineSpacingKey = floatPreferencesKey("lyricsLineSpacing")
 val LyricsLineBlurKey = booleanPreferencesKey("lyricsLineBlur")
 val ShowLyricsPlayerControlsKey = booleanPreferencesKey("showLyricsPlayerControls")
+val MediaPanelLiveLyricsKey = booleanPreferencesKey("mediaPanelLiveLyrics")
 
 val TopSize = stringPreferencesKey("topSize")
 

@@ -658,6 +658,8 @@
     <string name="clear_song_cache">Clear song cache</string>
     <string name="clear_lyrics_cache">Clear lyrics cache</string>
     <string name="clear_lyrics_cache_confirm">Are you sure you want to clear all lyrics cache?</string>
+    <string name="media_panel_live_lyrics">Live lyrics in music panel</string>
+    <string name="media_panel_live_lyrics_desc">Show synced lyrics where the song title appears in the notification and lock screen media panel. Queue, history, and scrobbling keep the real track title.</string>
     <string name="paxsenix_stats">Paxsenix API Stats</string>
     <string name="uptime">Uptime</string>
     <string name="total_requests">Total Requests</string>

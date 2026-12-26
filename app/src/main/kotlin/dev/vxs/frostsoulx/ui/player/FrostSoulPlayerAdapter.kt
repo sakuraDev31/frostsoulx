@@ -251,6 +251,10 @@ internal fun FrostSoulPlayerAdapter(
                 onToggleShuffle = {
                     playerConnection.player.shuffleModeEnabled = !playerConnection.player.shuffleModeEnabled
                 },
+                onSetPlaybackMode = { repeatMode, shuffleEnabled ->
+                    playerConnection.player.repeatMode = repeatMode
+                    playerConnection.player.shuffleModeEnabled = shuffleEnabled
+                },
                 onSeek = { targetPosition -> playerConnection.player.seekTo(targetPosition) },
                 onToggleLike = playerConnection::toggleLike,
                 onOpenAudioOutput = {
