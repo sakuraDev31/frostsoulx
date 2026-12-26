@@ -175,6 +175,8 @@ import dev.vxs.frostsoulx.ui.frostsoul.MinimalistMetadataChip
 import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTheme
 import dev.vxs.frostsoulx.ui.player.CanvasArtworkPlayer
 import dev.vxs.frostsoulx.ui.theme.PlayerColorExtractor
+import dev.vxs.frostsoulx.ui.theme.SpringFeedbackDefaults
+import dev.vxs.frostsoulx.ui.theme.springPressFeedback
 import dev.vxs.frostsoulx.utils.makeTimeString
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -733,7 +735,10 @@ internal fun FSMiniPlayer(
             modifier
                 .fillMaxWidth()
                 .height(height)
-                .then(shadowModifier)
+                .springPressFeedback(
+                    interactionSource = interactionSource,
+                    pressedScale = SpringFeedbackDefaults.SubtlePressScale,
+                ).then(shadowModifier)
                 .clip(shape)
                 .hazeBlur(
                     input = HazeInput.Sources(hazeState),

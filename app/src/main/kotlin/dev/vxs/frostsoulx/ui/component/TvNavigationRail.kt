@@ -52,6 +52,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.vxs.frostsoulx.ui.screens.Screens
+import dev.vxs.frostsoulx.ui.theme.SpringFeedbackDefaults
+import dev.vxs.frostsoulx.ui.theme.springPressFeedback
 
 @Composable
 fun TvNavigationRail(
@@ -149,7 +151,10 @@ private fun TvNavigationRailItem(
             modifier
                 .scale(scale)
                 .width(104.dp)
-                .clip(RoundedCornerShape(28.dp))
+                .springPressFeedback(
+                    interactionSource = interactionSource,
+                    pressedScale = SpringFeedbackDefaults.CompactPressScale,
+                ).clip(RoundedCornerShape(28.dp))
                 .background(containerColor)
                 .onKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onKeyEvent false

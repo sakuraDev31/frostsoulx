@@ -126,6 +126,8 @@ import dev.vxs.frostsoulx.ui.component.ResizableIconButton
 import dev.vxs.frostsoulx.ui.menu.PlayerMenu
 import dev.vxs.frostsoulx.ui.theme.PlayerBackgroundColorUtils
 import dev.vxs.frostsoulx.ui.theme.PlayerSliderColors
+import dev.vxs.frostsoulx.ui.theme.SpringFeedbackDefaults
+import dev.vxs.frostsoulx.ui.theme.springPressFeedback
 import dev.vxs.frostsoulx.ui.utils.formatLikeCount
 import dev.vxs.frostsoulx.ui.utils.ShowMediaInfo
 import dev.vxs.frostsoulx.innertube.YouTube
@@ -228,13 +230,20 @@ fun PlayerTitleSection(
             modifier =
                 Modifier
                     .basicMarquee()
-                    .combinedClickable(
-                        enabled = true,
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() },
-                        onClick = actions.onTitleClick,
-                        onLongClick = actions.onCopyTitle,
-                    ),
+                    .let { baseModifier ->
+                        val interactionSource = remember { MutableInteractionSource() }
+                        baseModifier
+                            .springPressFeedback(
+                                interactionSource = interactionSource,
+                                pressedScale = SpringFeedbackDefaults.SubtlePressScale,
+                            ).combinedClickable(
+                                enabled = true,
+                                indication = null,
+                                interactionSource = interactionSource,
+                                onClick = actions.onTitleClick,
+                                onLongClick = actions.onCopyTitle,
+                            )
+                    },
         )
     }
 
@@ -2629,6 +2638,7 @@ private fun V8MetadataActions(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            val titleInteraction = remember { MutableInteractionSource() }
             PlayerTitleText(
                 title = title,
                 explicit = explicit,
@@ -2638,9 +2648,12 @@ private fun V8MetadataActions(
                 modifier =
                     Modifier
                         .basicMarquee()
-                        .clickable(
+                        .springPressFeedback(
+                            interactionSource = titleInteraction,
+                            pressedScale = SpringFeedbackDefaults.SubtlePressScale,
+                        ).clickable(
                             indication = null,
-                            interactionSource = remember { MutableInteractionSource() },
+                            interactionSource = titleInteraction,
                             onClick = onTitleClick,
                         ),
             )

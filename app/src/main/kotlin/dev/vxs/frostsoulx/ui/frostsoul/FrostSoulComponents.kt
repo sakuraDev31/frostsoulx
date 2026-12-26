@@ -105,6 +105,9 @@ import coil3.compose.AsyncImage
 import dev.vxs.frostsoulx.R
 import dev.vxs.frostsoulx.constants.BlurRadiusKey
 import dev.vxs.frostsoulx.constants.GlassGrainIntensityKey
+import dev.vxs.frostsoulx.ui.theme.LocalSpringFeedbackConfig
+import dev.vxs.frostsoulx.ui.theme.SpringFeedbackDefaults
+import dev.vxs.frostsoulx.ui.theme.springPressFeedback
 import dev.vxs.frostsoulx.utils.rememberPreference
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
@@ -132,7 +135,11 @@ fun FSButton(
         modifier =
             modifier
                 .heightIn(min = 48.dp)
-                .clip(shape)
+                .springPressFeedback(
+                    interactionSource = interactionSource,
+                    enabled = enabled,
+                    pressedScale = SpringFeedbackDefaults.DefaultPressScale,
+                ).clip(shape)
                 .background(
                     if (emphasized) {
                         Brush.horizontalGradient(listOf(emphasizedSurface, emphasizedSurface))
@@ -174,19 +181,24 @@ fun FSIconButton(
 ) {
     val colors = FrostSoulTheme.colors
     val shape = CircleShape
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         contentAlignment = Alignment.Center,
         modifier =
             modifier
                 .size(44.dp)
-                .clip(shape)
+                .springPressFeedback(
+                    interactionSource = interactionSource,
+                    enabled = enabled,
+                    pressedScale = SpringFeedbackDefaults.IconPressScale,
+                ).clip(shape)
                 .background(
                     if (highlighted) colors.accent.copy(alpha = 0.16f) else colors.surfaceGlass,
                     shape,
                 ).border(
                     BorderStroke(1.dp, if (highlighted) colors.accent.copy(alpha = 0.52f) else colors.outline.copy(alpha = 0.72f)),
                     shape,
-                ).clickable(enabled = enabled, indication = null, interactionSource = remember { MutableInteractionSource() }) {
+                ).clickable(enabled = enabled, indication = null, interactionSource = interactionSource) {
                     onClick()
                 }.frostSoulGlow(if (highlighted) colors.accent else Color.Transparent, alpha = 0.22f),
     ) {
@@ -204,6 +216,7 @@ fun FSGlassCard(
 ) {
     val (glassGrain) = rememberPreference(GlassGrainIntensityKey, defaultValue = 0.35f)
     val isLight = FrostSoulTheme.colors.background.luminance() > 0.5f
+    val interactionSource = remember { MutableInteractionSource() }
     val shadowModifier = if (isLight) {
         Modifier.shadow(
             elevation = 3.dp,
@@ -218,14 +231,23 @@ fun FSGlassCard(
     Column(
         modifier =
             modifier
-                .then(shadowModifier)
+                .then(
+                    if (onClick != null) {
+                        Modifier.springPressFeedback(
+                            interactionSource = interactionSource,
+                            pressedScale = SpringFeedbackDefaults.SubtlePressScale,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ).then(shadowModifier)
                 .clip(shape)
                 .frostSoulTexturedGlass(grain = glassGrain, shape = shape)
                 .then(
                     if (onClick != null) {
                         Modifier.clickable(
                             indication = null,
-                            interactionSource = remember { MutableInteractionSource() },
+                            interactionSource = interactionSource,
                             onClick = onClick,
                         )
                     } else {
@@ -294,15 +316,19 @@ fun FSListItem(
 ) {
     val colors = FrostSoulTheme.colors
     val shape = FrostSoulTheme.shapes.medium
+    val interactionSource = remember { MutableInteractionSource() }
     Row(
         horizontalArrangement = Arrangement.spacedBy(FrostSoulTheme.spacing.medium),
         verticalAlignment = Alignment.CenterVertically,
         modifier =
             modifier
-                .clip(shape)
+                .springPressFeedback(
+                    interactionSource = interactionSource,
+                    pressedScale = SpringFeedbackDefaults.SubtlePressScale,
+                ).clip(shape)
                 .background(if (isActive) colors.accent.copy(alpha = 0.12f) else Color.Transparent, shape)
                 .combinedClickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = interactionSource,
                     indication = null,
                     onClick = onClick,
                     onLongClick = onLongClick,
@@ -347,13 +373,19 @@ fun FSAlbumCard(
     artworkAspectRatio: Float = 1f,
     showPlayOverlay: Boolean = false,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Column(
         verticalArrangement = Arrangement.spacedBy(FrostSoulTheme.spacing.small),
-        modifier = modifier.width(width).clickable(
-            indication = null,
-            interactionSource = remember { MutableInteractionSource() },
-            onClick = onClick,
-        ),
+        modifier = modifier
+            .width(width)
+            .springPressFeedback(
+                interactionSource = interactionSource,
+                pressedScale = SpringFeedbackDefaults.DefaultPressScale,
+            ).clickable(
+                indication = null,
+                interactionSource = interactionSource,
+                onClick = onClick,
+            ),
     ) {
         Box {
             FSAlbumArt(
@@ -423,14 +455,21 @@ fun FSArtistCard(
     subtitle: String? = null,
     onClick: () -> Unit,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(FrostSoulTheme.spacing.small),
-        modifier = modifier.width(128.dp).clip(FrostSoulTheme.shapes.medium).clickable(
-            indication = null,
-            interactionSource = remember { MutableInteractionSource() },
-            onClick = onClick,
-        ),
+        modifier = modifier
+            .width(128.dp)
+            .springPressFeedback(
+                interactionSource = interactionSource,
+                pressedScale = SpringFeedbackDefaults.DefaultPressScale,
+            ).clip(FrostSoulTheme.shapes.medium)
+            .clickable(
+                indication = null,
+                interactionSource = interactionSource,
+                onClick = onClick,
+            ),
     ) {
         FSAlbumArt(
             artworkUrl = artworkUrl,
@@ -506,15 +545,19 @@ fun FSSectionHeader(
             }
         }
         if (actionLabel != null && onAction != null) {
+            val actionInteraction = remember { MutableInteractionSource() }
             FSText(
                 text = actionLabel,
                 color = dynamicAccent,
                 style = FrostSoulTheme.typography.label.copy(fontWeight = FontWeight.SemiBold),
                 modifier = Modifier
-                    .clip(FrostSoulTheme.shapes.pill)
+                    .springPressFeedback(
+                        interactionSource = actionInteraction,
+                        pressedScale = SpringFeedbackDefaults.CompactPressScale,
+                    ).clip(FrostSoulTheme.shapes.pill)
                     .clickable(
                         indication = null,
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = actionInteraction,
                         onClick = onAction,
                     )
                     .padding(horizontal = 8.dp, vertical = 6.dp),
@@ -716,12 +759,14 @@ fun FSNavigationBar(
                 .fillMaxSize()
                 .padding(horizontal = 5.dp, vertical = 4.dp),
         ) {
+            val springConfig = LocalSpringFeedbackConfig.current
             displayItems.forEach { item ->
                 val isMore = item.route == "__frostsoul_more__"
                 val selected = !isMore && selectedRoute == item.route
+                val itemInteraction = remember { MutableInteractionSource() }
                 val itemScale by animateFloatAsState(
                     targetValue = if (selected) 1.04f else 0.96f,
-                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                    animationSpec = springConfig.pressSpring(dampingRatio = 0.72f),
                     label = "nav_item_scale",
                 )
                 val pillFill by animateColorAsState(
@@ -746,7 +791,7 @@ fun FSNavigationBar(
                 )
                 val indicatorWidth by animateDpAsState(
                     targetValue = if (selected) 18.dp else 0.dp,
-                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                    animationSpec = springConfig.pressSpring(dampingRatio = 0.72f),
                     label = "nav_pill_dot",
                 )
 
@@ -756,12 +801,15 @@ fun FSNavigationBar(
                         Modifier
                             .weight(1f)
                             .fillMaxSize()
-                            .clip(pillShape)
+                            .springPressFeedback(
+                                interactionSource = itemInteraction,
+                                pressedScale = SpringFeedbackDefaults.CompactPressScale,
+                            ).clip(pillShape)
                             .background(pillFill, pillShape)
                             .border(0.8.dp, pillStroke, pillShape)
                             .clickable(
                                 indication = null,
-                                interactionSource = remember { MutableInteractionSource() },
+                                interactionSource = itemInteraction,
                             ) {
                                 if (isMore) onMoreClick?.invoke() else onItemClick(item, selected)
                             },

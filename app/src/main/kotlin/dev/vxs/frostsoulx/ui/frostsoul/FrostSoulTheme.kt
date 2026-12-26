@@ -317,8 +317,18 @@ fun FrostSoulCalmTheme(content: @Composable () -> Unit) {
             )
         }
     }
+    val springConfig = dev.vxs.frostsoulx.ui.theme.LocalSpringFeedbackConfig.current
     androidx.compose.runtime.CompositionLocalProvider(LocalFrostSoulTokens provides calmTokens) {
-        MaterialTheme(colorScheme = calmScheme, content = content)
+        MaterialTheme(colorScheme = calmScheme) {
+            val springIndication = dev.vxs.frostsoulx.ui.theme.rememberSpringFeedbackIndication(
+                config = springConfig,
+                darkTheme = !isLight,
+            )
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.foundation.LocalIndication provides springIndication,
+                content = content,
+            )
+        }
     }
 }
 
@@ -329,8 +339,13 @@ fun FrostSoulDesignSystem(
 ) {
     // Keep every surface on the user's selected font, including custom fonts.
     val fontFamily = MaterialTheme.typography.bodyLarge.fontFamily
-    val tokens = remember(darkTheme, fontFamily) {
+    val springConfig = dev.vxs.frostsoulx.ui.theme.LocalSpringFeedbackConfig.current
+    val tokens = remember(darkTheme, fontFamily, springConfig) {
         val typography = DefaultFrostSoulTokens.typography
+        val motion = DefaultFrostSoulTokens.motion.copy(
+            contentSpring = springConfig.settleSpring(dampingRatio = 0.82f, stiffnessMultiplier = 0.85f),
+            controlSpring = springConfig.pressSpring(dampingRatio = 0.72f),
+        )
         val base = DefaultFrostSoulTokens.copy(
             typography = typography.copy(
                 display = typography.display.copy(fontFamily = fontFamily),
@@ -341,6 +356,7 @@ fun FrostSoulDesignSystem(
                 label = typography.label.copy(fontFamily = fontFamily),
                 overline = typography.overline.copy(fontFamily = fontFamily),
             ),
+            motion = motion,
         )
         if (darkTheme) {
             base

@@ -462,13 +462,10 @@ fun LibraryMixScreen(
                                 ) { playlist ->
                                     val interactionSource = remember { MutableInteractionSource() }
                                     val isPressed by interactionSource.collectIsPressedAsState()
+                                    val springConfig = dev.vxs.frostsoulx.ui.theme.LocalSpringFeedbackConfig.current
                                     val scale by animateFloatAsState(
-                                        targetValue = if (isPressed) 0.97f else 1.0f,
-                                        animationSpec =
-                                            spring(
-                                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                                stiffness = Spring.StiffnessLow,
-                                            ),
+                                        targetValue = if (isPressed && springConfig.isActive) 0.97f else 1.0f,
+                                        animationSpec = springConfig.pressSpring(),
                                         label = "MixPlaylistCardScale",
                                     )
                                     val playlistCardShape = RoundedCornerShape(20.dp)
@@ -804,9 +801,10 @@ private fun SpotifyPlaylistCompactCard(
     val thumbnailUrl = remember(playlist) { SpotifyMapper.getPlaylistThumbnail(playlist) }
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val springConfig = dev.vxs.frostsoulx.ui.theme.LocalSpringFeedbackConfig.current
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.97f else 1.0f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        targetValue = if (isPressed && springConfig.isActive) 0.97f else 1.0f,
+        animationSpec = springConfig.pressSpring(),
         label = "SpotifyPlaylistCompactCardScale",
     )
     val cardShape = RoundedCornerShape(20.dp)
@@ -1314,9 +1312,10 @@ fun ShortcutCard(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val springConfig = dev.vxs.frostsoulx.ui.theme.LocalSpringFeedbackConfig.current
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.96f else 1.0f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        targetValue = if (isPressed && springConfig.isActive) 0.96f else 1.0f,
+        animationSpec = springConfig.pressSpring(),
         label = "ShortcutCardScale",
     )
 
@@ -1330,7 +1329,11 @@ fun ShortcutCard(
                 containerColor.copy(alpha = 0.18f),
                 shortcutShape,
             )
-            .clickable(interactionSource = interactionSource, onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
             .heightIn(min = 98.dp).padding(14.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

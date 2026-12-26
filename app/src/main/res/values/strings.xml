@@ -468,6 +468,12 @@
     <string name="disable_blur_desc">Disable blur effects throughout the app</string>
     <string name="disable_animations">Disable animations</string>
     <string name="disable_animations_desc">Disable most app animations. Recommended for low-end devices</string>
+    <string name="spring_feedback">Spring feedback</string>
+    <string name="spring_feedback_desc">Add physical spring press and bounce feedback to UI elements</string>
+    <string name="spring_feedback_disabled_by_animations">Turn off Disable animations to use spring feedback</string>
+    <string name="spring_stiffness">Spring stiffness (k)</string>
+    <string name="spring_stiffness_value">k = %1$d · %2$s</string>
+    <string name="spring_stiffness_preview_hint">Tap to feel the spring</string>
     <string name="force_high_refresh_rate">Force high refresh rate</string>
     <string name="max_supported_refresh_rate">Max supported: %1$d Hz</string>
     <string name="blur_intensity">Blur intensity</string>

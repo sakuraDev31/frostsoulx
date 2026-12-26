@@ -220,7 +220,15 @@ fun SpatialAudioScreen(navController: NavController) {
         }
     }
 
+    val springConfig = dev.vxs.frostsoulx.ui.theme.LocalSpringFeedbackConfig.current
     MaterialTheme(colorScheme = dynamicColorScheme) {
+        val springIndication = dev.vxs.frostsoulx.ui.theme.rememberSpringFeedbackIndication(
+            config = springConfig,
+            darkTheme = true,
+        )
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.foundation.LocalIndication provides springIndication,
+        ) {
         when {
             // Screen 3: Fine tune advanced accordion screen
             isFineTuneOpen -> {
@@ -421,6 +429,7 @@ fun SpatialAudioScreen(navController: NavController) {
                     }
                 }
             }
+        }
         }
     }
 }

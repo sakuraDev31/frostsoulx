@@ -18,6 +18,8 @@ import java.time.ZoneOffset
 
 val DarkModeKey = stringPreferencesKey("darkMode")
 val DisableAnimationsKey = booleanPreferencesKey("disableAnimations")
+val SpringFeedbackEnabledKey = booleanPreferencesKey("springFeedbackEnabled")
+val SpringStiffnessKey = floatPreferencesKey("springStiffness")
 val ForceHighRefreshRateKey = booleanPreferencesKey("forceHighRefreshRate")
 val EnableHapticFeedbackKey = booleanPreferencesKey("enableHapticFeedback")
 val UseSystemFontKey = booleanPreferencesKey("useSystemFont")

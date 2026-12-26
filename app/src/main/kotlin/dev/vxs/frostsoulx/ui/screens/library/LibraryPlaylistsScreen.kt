@@ -754,9 +754,10 @@ fun PlaylistListCard(
 
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val springConfig = dev.vxs.frostsoulx.ui.theme.LocalSpringFeedbackConfig.current
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.97f else 1.0f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        targetValue = if (isPressed && springConfig.isActive) 0.97f else 1.0f,
+        animationSpec = springConfig.pressSpring(),
         label = "PlaylistListCardScale",
     )
 
@@ -911,9 +912,10 @@ fun PlaylistGridCard(
 
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val springConfig = dev.vxs.frostsoulx.ui.theme.LocalSpringFeedbackConfig.current
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.97f else 1.0f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        targetValue = if (isPressed && springConfig.isActive) 0.97f else 1.0f,
+        animationSpec = springConfig.pressSpring(),
         label = "PlaylistGridCardScale",
     )
 

@@ -126,6 +126,8 @@ import dev.vxs.frostsoulx.ui.component.LyricsV2
 import dev.vxs.frostsoulx.ui.component.PlayerSliderTrack
 import dev.vxs.frostsoulx.ui.menu.LyricsMenu
 import dev.vxs.frostsoulx.ui.theme.PlayerColorExtractor
+import dev.vxs.frostsoulx.ui.theme.SpringFeedbackDefaults
+import dev.vxs.frostsoulx.ui.theme.springPressFeedback
 import dev.vxs.frostsoulx.utils.makeTimeString
 import dev.vxs.frostsoulx.utils.rememberEnumPreference
 import dev.vxs.frostsoulx.utils.rememberPreference
@@ -748,12 +750,16 @@ private fun AppleMusicHeaderIconButton(
     foregroundColor: Color,
     onClick: () -> Unit,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier =
             Modifier
                 .size(48.dp)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                .springPressFeedback(
+                    interactionSource = interactionSource,
+                    pressedScale = SpringFeedbackDefaults.IconPressScale,
+                ).clickable(
+                    interactionSource = interactionSource,
                     indication = ripple(bounded = false, radius = 24.dp),
                     role = Role.Button,
                     onClick = onClick,

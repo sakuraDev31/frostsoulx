@@ -7,6 +7,7 @@
 package dev.vxs.frostsoulx.ui.theme
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -96,6 +97,8 @@ fun Bitmap.extractThemeColor(): Color {
 fun ArchiveTuneTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     disableAnimations: Boolean = false,
+    springFeedbackEnabled: Boolean = true,
+    springStiffness: Float = SpringFeedbackDefaults.DefaultStiffness,
     fontPreference: AppFontPreference = AppFontPreference.DEFAULT,
     customFontUri: String = "",
     content: @Composable () -> Unit,
@@ -132,19 +135,34 @@ fun ArchiveTuneTheme(
             }
         }
     val colorScheme = if (darkTheme) PureBlackColorScheme else PureWhiteColorScheme
+    val springConfig =
+        remember(springFeedbackEnabled, springStiffness, disableAnimations) {
+            SpringFeedbackConfig(
+                enabled = springFeedbackEnabled,
+                stiffness = springStiffness,
+                disabledByApp = disableAnimations,
+            )
+        }
 
     CompositionLocalProvider(
         LocalArchiveTuneFontPreference provides fontPreference,
         LocalArchiveTuneFontFamily provides resolvedFontFamily,
+        LocalSpringFeedbackConfig provides springConfig,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = typography,
         ) {
-            FrostSoulDesignSystem(
+            val springIndication = rememberSpringFeedbackIndication(
+                config = springConfig,
                 darkTheme = darkTheme,
-                content = content,
             )
+            CompositionLocalProvider(LocalIndication provides springIndication) {
+                FrostSoulDesignSystem(
+                    darkTheme = darkTheme,
+                    content = content,
+                )
+            }
         }
     }
 }

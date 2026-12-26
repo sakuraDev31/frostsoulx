@@ -203,6 +203,8 @@ import dev.vxs.frostsoulx.ui.screens.settings.DarkMode
 import dev.vxs.frostsoulx.ui.screens.settings.PO_TOKEN_ROUTE
 import dev.vxs.frostsoulx.ui.screens.search.onlineSearchResultRoute
 import dev.vxs.frostsoulx.ui.theme.PlayerColorExtractor
+import dev.vxs.frostsoulx.ui.theme.SpringFeedbackDefaults
+import dev.vxs.frostsoulx.ui.theme.springPressFeedback
 import dev.vxs.frostsoulx.ui.utils.ShowMediaInfo
 import dev.vxs.frostsoulx.ui.utils.YtimgResizePolicy
 import dev.vxs.frostsoulx.ui.utils.getNextFallbackUrl
@@ -2710,6 +2712,7 @@ private fun LittlePlayerContent(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val collapseInteraction = remember { MutableInteractionSource() }
                 Icon(
                     painter = painterResource(R.drawable.expand_more),
                     contentDescription = null,
@@ -2717,8 +2720,11 @@ private fun LittlePlayerContent(
                     modifier =
                         Modifier
                             .size(collapseIconSize)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
+                            .springPressFeedback(
+                                interactionSource = collapseInteraction,
+                                pressedScale = SpringFeedbackDefaults.IconPressScale,
+                            ).clickable(
+                                interactionSource = collapseInteraction,
                                 indication = null,
                                 onClick = onCollapse,
                             ),
@@ -2726,6 +2732,7 @@ private fun LittlePlayerContent(
 
                 Spacer(Modifier.weight(1f))
 
+                val likeInteraction = remember { MutableInteractionSource() }
                 Icon(
                     painter = painterResource(if (liked) R.drawable.favorite else R.drawable.favorite_border),
                     contentDescription = null,
@@ -2738,8 +2745,11 @@ private fun LittlePlayerContent(
                     modifier =
                         Modifier
                             .size(iconSize)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
+                            .springPressFeedback(
+                                interactionSource = likeInteraction,
+                                pressedScale = SpringFeedbackDefaults.IconPressScale,
+                            ).clickable(
+                                interactionSource = likeInteraction,
                                 indication = null,
                                 onClick = onToggleLike,
                             ),
@@ -2747,6 +2757,7 @@ private fun LittlePlayerContent(
 
                 Spacer(Modifier.width((18f * scale).dp))
 
+                val queueInteraction = remember { MutableInteractionSource() }
                 Icon(
                     painter = painterResource(R.drawable.queue_music),
                     contentDescription = null,
@@ -2754,8 +2765,11 @@ private fun LittlePlayerContent(
                     modifier =
                         Modifier
                             .size(iconSize)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
+                            .springPressFeedback(
+                                interactionSource = queueInteraction,
+                                pressedScale = SpringFeedbackDefaults.IconPressScale,
+                            ).clickable(
+                                interactionSource = queueInteraction,
                                 indication = null,
                                 onClick = onExpandQueue,
                             ),
@@ -2763,6 +2777,7 @@ private fun LittlePlayerContent(
 
                 Spacer(Modifier.width((18f * scale).dp))
 
+                val menuInteraction = remember { MutableInteractionSource() }
                 Icon(
                     painter = painterResource(R.drawable.more_vert),
                     contentDescription = null,
@@ -2770,8 +2785,11 @@ private fun LittlePlayerContent(
                     modifier =
                         Modifier
                             .size(iconSize)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
+                            .springPressFeedback(
+                                interactionSource = menuInteraction,
+                                pressedScale = SpringFeedbackDefaults.IconPressScale,
+                            ).clickable(
+                                interactionSource = menuInteraction,
                                 indication = null,
                                 onClick = onMenuClick,
                             ),

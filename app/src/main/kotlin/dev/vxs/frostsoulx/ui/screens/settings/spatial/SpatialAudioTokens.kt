@@ -174,6 +174,8 @@ fun Modifier.bouncyClick(
 
     if (!enabled) return@composed this
 
+    val springConfig = dev.vxs.frostsoulx.ui.theme.LocalSpringFeedbackConfig.current
+    val effectiveReduceMotion = reduceMotion || !springConfig.isActive
     val scaleAnim = remember { Animatable(1.0f) }
 
     val resolvedHaptic = hapticFeedbackType ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -184,16 +186,16 @@ fun Modifier.bouncyClick(
 
     this
         .scale(scaleAnim.value)
-        .pointerInput(enabled, reduceMotion) {
+        .pointerInput(enabled, effectiveReduceMotion, springConfig) {
             if (!enabled) return@pointerInput
             awaitPointerEventScope {
                 while (true) {
                     awaitFirstDown(requireUnconsumed = false)
-                    if (!reduceMotion) {
+                    if (!effectiveReduceMotion) {
                         coroutineScope.launch {
                             scaleAnim.animateTo(
                                 targetValue = 0.96f,
-                                animationSpec = SpatialAudioTokens.BouncySpringSpec,
+                                animationSpec = springConfig.pressSpring(),
                             )
                         }
                     }
@@ -202,11 +204,11 @@ fun Modifier.bouncyClick(
                         haptic.performHapticFeedback(resolvedHaptic)
                         onClick()
                     }
-                    if (!reduceMotion) {
+                    if (!effectiveReduceMotion) {
                         coroutineScope.launch {
                             scaleAnim.animateTo(
                                 targetValue = 1.0f,
-                                animationSpec = SpatialAudioTokens.BouncySpringSpec,
+                                animationSpec = springConfig.pressSpring(),
                             )
                         }
                     }

@@ -63,6 +63,8 @@ import dev.vxs.frostsoulx.ui.frostsoul.FrostSoulTheme
 import dev.vxs.frostsoulx.ui.frostsoul.LocalFrostSoulHazeState
 import dev.vxs.frostsoulx.ui.frostsoul.frostSoulBackdropBorder
 import dev.vxs.frostsoulx.ui.frostsoul.rememberFrostSoulDynamicAccent
+import dev.vxs.frostsoulx.ui.theme.SpringFeedbackDefaults
+import dev.vxs.frostsoulx.ui.theme.springPressFeedback
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -680,17 +682,22 @@ private fun BoxScope.FrostSoulLyricsBottomControls(
             active = isLiked,
             accent = dynamicAccent,
         )
+        val playPauseInteraction = remember { MutableInteractionSource() }
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .padding(start = 4.dp)
                 .size(46.dp)
-                .clip(CircleShape)
+                .springPressFeedback(
+                    interactionSource = playPauseInteraction,
+                    enabled = !isRefetchingLyrics && !isTranslating,
+                    pressedScale = SpringFeedbackDefaults.IconPressScale,
+                ).clip(CircleShape)
                 .background(dynamicAccent)
                 .border(0.9.dp, Color.White.copy(alpha = 0.28f), CircleShape)
                 .clickable(
                     enabled = !isRefetchingLyrics && !isTranslating,
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = playPauseInteraction,
                     indication = null,
                     onClick = onTogglePlayPause,
                 ),
@@ -718,18 +725,23 @@ private fun LyricsActionButton(
     val slotShape = RoundedCornerShape(23.dp)
     val fillAlpha = if (active) 0.18f else 0f
     val borderAlpha = if (active) 0.42f else 0f
+    val interactionSource = remember { MutableInteractionSource() }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier =
             Modifier
                 .width(56.dp)
-                .clip(slotShape)
+                .springPressFeedback(
+                    interactionSource = interactionSource,
+                    enabled = enabled,
+                    pressedScale = SpringFeedbackDefaults.CompactPressScale,
+                ).clip(slotShape)
                 .background(accent.copy(alpha = fillAlpha), slotShape)
                 .border(1.dp, accent.copy(alpha = borderAlpha), slotShape)
                 .clickable(
                     enabled = enabled,
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = interactionSource,
                     indication = null,
                     onClick = onClick,
                 )
@@ -805,11 +817,16 @@ private fun FrostSoulKaraokeLine(
             )
         }
 
+    val lineInteraction = remember { MutableInteractionSource() }
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .graphicsLayer {
+                .springPressFeedback(
+                    interactionSource = lineInteraction,
+                    enabled = line.startMs >= 0L,
+                    pressedScale = SpringFeedbackDefaults.SubtlePressScale,
+                ).graphicsLayer {
                     // Grow the active line from its left edge so emphasis never pushes text
                     // beyond the right gutter.
                     transformOrigin = TransformOrigin(0f, 0.5f)
@@ -818,7 +835,7 @@ private fun FrostSoulKaraokeLine(
                     alpha = 1f
                 }.clickable(
                     enabled = line.startMs >= 0L,
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = lineInteraction,
                     indication = null,
                     onClick = { onSeek(line.startMs) },
                 ),

@@ -29,15 +29,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -55,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import dev.vxs.frostsoulx.LocalPlayerAwareWindowInsets
@@ -91,6 +95,8 @@ import dev.vxs.frostsoulx.constants.QuickPicksDisplayModeKey
 import dev.vxs.frostsoulx.constants.ShowHomeCategoryChipsKey
 import dev.vxs.frostsoulx.constants.ShowPlayerVolumeBarKey
 import dev.vxs.frostsoulx.constants.ShowTagsInLibraryKey
+import dev.vxs.frostsoulx.constants.SpringFeedbackEnabledKey
+import dev.vxs.frostsoulx.constants.SpringStiffnessKey
 import dev.vxs.frostsoulx.constants.SwipeSensitivityKey
 import dev.vxs.frostsoulx.constants.SwipeThumbnailKey
 import dev.vxs.frostsoulx.constants.SwipeToSongKey
@@ -104,12 +110,15 @@ import dev.vxs.frostsoulx.ui.component.PreferenceGroup
 import dev.vxs.frostsoulx.ui.component.SwitchPreference
 import dev.vxs.frostsoulx.ui.component.ThumbnailCornerRadiusSelectorButton
 import dev.vxs.frostsoulx.ui.theme.CustomFontLoader
+import dev.vxs.frostsoulx.ui.theme.SpringFeedbackDefaults
+import dev.vxs.frostsoulx.ui.theme.springPressFeedback
 import dev.vxs.frostsoulx.ui.utils.backToMain
 import dev.vxs.frostsoulx.utils.isLowRamDevice
 import dev.vxs.frostsoulx.utils.rememberEnumPreference
 import dev.vxs.frostsoulx.utils.rememberPreference
 import dev.vxs.frostsoulx.ui.theme.HIGH_REFRESH_RATE_THRESHOLD_FPS
 import dev.vxs.frostsoulx.ui.theme.rememberSupportedHighestFps
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -167,6 +176,16 @@ fun AppearanceSettings(navController: NavController) {
         rememberPreference(
             DisableAnimationsKey,
             defaultValue = defaultDisableAnimations,
+        )
+    val (springFeedbackEnabled, onSpringFeedbackEnabledChange) =
+        rememberPreference(
+            SpringFeedbackEnabledKey,
+            defaultValue = true,
+        )
+    val (springStiffness, onSpringStiffnessChange) =
+        rememberPreference(
+            SpringStiffnessKey,
+            defaultValue = SpringFeedbackDefaults.DefaultStiffness,
         )
     val (forceHighRefreshRate, onForceHighRefreshRateChange) =
         rememberPreference(
@@ -491,6 +510,197 @@ fun AppearanceSettings(navController: NavController) {
                         description = customFontDescription,
                         icon = { Icon(painterResource(R.drawable.text_fields), null) },
                         onClick = pickCustomFont,
+                    )
+                }
+            }
+
+            PreferenceGroup(title = stringResource(R.string.spring_feedback)) {
+                item {
+                    SwitchPreference(
+                        title = { Text(stringResource(R.string.spring_feedback)) },
+                        description =
+                            if (disableAnimations) {
+                                stringResource(R.string.spring_feedback_disabled_by_animations)
+                            } else {
+                                stringResource(R.string.spring_feedback_desc)
+                            },
+                        icon = { Icon(painterResource(R.drawable.animation), null) },
+                        checked = springFeedbackEnabled,
+                        onCheckedChange = onSpringFeedbackEnabledChange,
+                        isEnabled = !disableAnimations,
+                    )
+                }
+
+                item {
+                    val stiffnessControlsEnabled = !disableAnimations && springFeedbackEnabled
+                    val clampedStiffness = SpringFeedbackDefaults.clampStiffness(springStiffness)
+                    val stiffnessLabel = SpringFeedbackDefaults.stiffnessLabel(clampedStiffness)
+                    PreferenceEntry(
+                        title = { Text(stringResource(R.string.spring_stiffness)) },
+                        description =
+                            stringResource(
+                                R.string.spring_stiffness_value,
+                                clampedStiffness.roundToInt(),
+                                stiffnessLabel,
+                            ),
+                        icon = { Icon(painterResource(R.drawable.tune), null) },
+                        isEnabled = stiffnessControlsEnabled,
+                        content = {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Slider(
+                                value = clampedStiffness,
+                                onValueChange = { raw ->
+                                    val snapped =
+                                        (raw / SpringFeedbackDefaults.StiffnessStep).roundToInt() *
+                                            SpringFeedbackDefaults.StiffnessStep
+                                    onSpringStiffnessChange(SpringFeedbackDefaults.clampStiffness(snapped))
+                                },
+                                valueRange = SpringFeedbackDefaults.MinStiffness..SpringFeedbackDefaults.MaxStiffness,
+                                steps = 47,
+                                enabled = stiffnessControlsEnabled,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                SpringFeedbackDefaults.Presets.forEach { preset ->
+                                    val isSelected = abs(clampedStiffness - preset.stiffness) < 26f
+                                    val chipInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                                    val chipShape = CircleShape
+                                    val containerColor =
+                                        if (isSelected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerHighest
+                                        }
+                                    val contentColor =
+                                        if (isSelected) {
+                                            MaterialTheme.colorScheme.onPrimary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    androidx.compose.foundation.layout.Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier =
+                                            Modifier
+                                                .weight(1f)
+                                                .springPressFeedback(
+                                                    interactionSource = chipInteraction,
+                                                    enabled = stiffnessControlsEnabled,
+                                                    pressedScale = SpringFeedbackDefaults.CompactPressScale,
+                                                ).clip(chipShape)
+                                                .background(containerColor, chipShape)
+                                                .border(
+                                                    width = if (isSelected) 0.dp else 1.dp,
+                                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                                    shape = chipShape,
+                                                ).clickable(
+                                                    enabled = stiffnessControlsEnabled,
+                                                    interactionSource = chipInteraction,
+                                                    indication = null,
+                                                    onClick = { onSpringStiffnessChange(preset.stiffness) },
+                                                ).padding(horizontal = 4.dp, vertical = 8.dp),
+                                    ) {
+                                        Text(
+                                            text = preset.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = contentColor,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                val previewButtonInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                                val previewIconInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .springPressFeedback(
+                                            interactionSource = previewButtonInteraction,
+                                            enabled = stiffnessControlsEnabled,
+                                            pressedScale = SpringFeedbackDefaults.DefaultPressScale,
+                                        ).clip(RoundedCornerShape(14.dp))
+                                        .clickable(
+                                            enabled = stiffnessControlsEnabled,
+                                            interactionSource = previewButtonInteraction,
+                                            indication = null,
+                                            onClick = {},
+                                        ),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.animation),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Spacer(modifier = Modifier.size(8.dp))
+                                        Text(
+                                            text = stringResource(R.string.spring_stiffness_preview_hint),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.size(10.dp))
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .springPressFeedback(
+                                            interactionSource = previewIconInteraction,
+                                            enabled = stiffnessControlsEnabled,
+                                            pressedScale = SpringFeedbackDefaults.IconPressScale,
+                                        ).clip(CircleShape)
+                                        .clickable(
+                                            enabled = stiffnessControlsEnabled,
+                                            interactionSource = previewIconInteraction,
+                                            indication = null,
+                                            onClick = {},
+                                        ),
+                                ) {
+                                    androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.play),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            if (abs(clampedStiffness - SpringFeedbackDefaults.DefaultStiffness) >= 1f) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                ) {
+                                    TextButton(
+                                        onClick = { onSpringStiffnessChange(SpringFeedbackDefaults.DefaultStiffness) },
+                                        enabled = stiffnessControlsEnabled,
+                                        shapes = ButtonDefaults.shapes(),
+                                    ) {
+                                        Text(stringResource(R.string.reset))
+                                    }
+                                }
+                            }
+                        },
                     )
                 }
             }

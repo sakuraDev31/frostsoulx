@@ -8,12 +8,11 @@
 package dev.vxs.frostsoulx.ui.screens.settings
 
 import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import dev.vxs.frostsoulx.LocalAnimationsDisabled
+import dev.vxs.frostsoulx.ui.theme.LocalSpringFeedbackConfig
 
 object SettingsDimensions {
     val GroupCardCornerRadius = 18.dp
@@ -47,10 +46,12 @@ object SettingsAnimations {
     val PressScale = 0.97f
 
     @Composable
-    fun <T> pressSpring(): FiniteAnimationSpec<T> =
-        if (LocalAnimationsDisabled.current) {
+    fun <T> pressSpring(): FiniteAnimationSpec<T> {
+        val springConfig = LocalSpringFeedbackConfig.current
+        return if (LocalAnimationsDisabled.current || !springConfig.isActive) {
             snap()
         } else {
-            spring(stiffness = Spring.StiffnessHigh)
+            springConfig.pressSpring()
         }
+    }
 }

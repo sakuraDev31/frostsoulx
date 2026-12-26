@@ -78,6 +78,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
+import dev.vxs.frostsoulx.ui.theme.SpringFeedbackDefaults
+import dev.vxs.frostsoulx.ui.theme.springPressFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -702,7 +704,10 @@ fun SettingsSegmentedItem(
         modifier =
             modifier
                 .fillMaxWidth()
-                .clip(shape)
+                .springPressFeedback(
+                    interactionSource = interactionSource,
+                    pressedScale = SpringFeedbackDefaults.SubtlePressScale,
+                ).clip(shape)
                 .border(1.dp, scheme.outlineVariant.copy(alpha = 0.22f), shape)
                 .focusable()
                 .clickable(

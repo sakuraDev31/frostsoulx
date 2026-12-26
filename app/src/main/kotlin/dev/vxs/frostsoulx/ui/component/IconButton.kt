@@ -36,6 +36,8 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import dev.vxs.frostsoulx.ui.theme.SpringFeedbackDefaults
+import dev.vxs.frostsoulx.ui.theme.springPressFeedback
 
 @Composable
 fun ResizableIconButton(
@@ -46,15 +48,20 @@ fun ResizableIconButton(
     indication: Indication? = null,
     onClick: () -> Unit = {},
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Image(
         painter = painterResource(icon),
         contentDescription = null,
         colorFilter = ColorFilter.tint(color),
         modifier =
             modifier
-                .clickable(
+                .springPressFeedback(
+                    interactionSource = interactionSource,
+                    enabled = enabled,
+                    pressedScale = SpringFeedbackDefaults.IconPressScale,
+                ).clickable(
                     indication = indication ?: ripple(bounded = false),
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = interactionSource,
                     enabled = enabled,
                     onClick = onClick,
                 ).alpha(if (enabled) 1f else 0.5f),
@@ -77,7 +84,11 @@ fun IconButton(
             modifier
                 .minimumInteractiveComponentSize()
                 .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                .clip(CircleShape)
+                .springPressFeedback(
+                    interactionSource = interactionSource,
+                    enabled = enabled,
+                    pressedScale = SpringFeedbackDefaults.IconPressScale,
+                ).clip(CircleShape)
                 .background(color = colors.containerColor)
                 .combinedClickable(
                     onClick = onClick,

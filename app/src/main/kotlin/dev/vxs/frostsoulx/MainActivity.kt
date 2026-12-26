@@ -231,7 +231,10 @@ import dev.vxs.frostsoulx.constants.RemindAfterKey
 import dev.vxs.frostsoulx.constants.SYSTEM_DEFAULT
 import dev.vxs.frostsoulx.constants.SearchSource
 import dev.vxs.frostsoulx.constants.SearchSourceKey
+import dev.vxs.frostsoulx.constants.SpringFeedbackEnabledKey
+import dev.vxs.frostsoulx.constants.SpringStiffnessKey
 import dev.vxs.frostsoulx.constants.StopMusicOnTaskClearKey
+import dev.vxs.frostsoulx.ui.theme.SpringFeedbackDefaults
 import dev.vxs.frostsoulx.constants.UpdateChannel
 import dev.vxs.frostsoulx.constants.UpdateChannelKey
 import dev.vxs.frostsoulx.db.MusicDatabase
@@ -693,6 +696,14 @@ class MainActivity : ComponentActivity() {
                 DisableAnimationsKey,
                 defaultValue = defaultDisableAnimations,
             )
+            val springFeedbackEnabled by rememberPreference(
+                SpringFeedbackEnabledKey,
+                defaultValue = true,
+            )
+            val springStiffness by rememberPreference(
+                SpringStiffnessKey,
+                defaultValue = SpringFeedbackDefaults.DefaultStiffness,
+            )
             val fontPreference by rememberEnumPreference(FontPreferenceKey, defaultValue = AppFontPreference.DEFAULT)
             val customFontUri by rememberPreference(CustomFontUriKey, defaultValue = "")
             val forceHighRefreshRate by rememberPreference(ForceHighRefreshRateKey, defaultValue = false)
@@ -701,6 +712,8 @@ class MainActivity : ComponentActivity() {
             ArchiveTuneTheme(
                 darkTheme = useDarkTheme,
                 disableAnimations = disableAnimations,
+                springFeedbackEnabled = springFeedbackEnabled,
+                springStiffness = springStiffness,
                 fontPreference = fontPreference,
                 customFontUri = customFontUri,
             ) {

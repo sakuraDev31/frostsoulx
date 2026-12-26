@@ -392,16 +392,17 @@ private fun PlaylistTagFilterChip(
         }
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val springConfig = dev.vxs.frostsoulx.ui.theme.LocalSpringFeedbackConfig.current
     val scale by animateFloatAsState(
         targetValue =
-            if (isPressed) {
+            if (isPressed && springConfig.isActive) {
                 0.92f
             } else if (selected) {
                 1.05f
             } else {
                 1.0f
             },
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        animationSpec = springConfig.pressSpring(dampingRatio = 0.60f),
         label = "PlaylistTagFilterChipScale",
     )
     val containerColor by animateColorAsState(
@@ -479,16 +480,17 @@ fun ExpressiveTabChip(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
+    val springConfig = dev.vxs.frostsoulx.ui.theme.LocalSpringFeedbackConfig.current
     val scale by animateFloatAsState(
         targetValue =
-            if (isPressed) {
+            if (isPressed && springConfig.isActive) {
                 0.92f
             } else if (selected) {
                 1.05f
             } else {
                 1.0f
             },
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        animationSpec = springConfig.pressSpring(dampingRatio = 0.60f),
         label = "TabChipScale",
     )
 
