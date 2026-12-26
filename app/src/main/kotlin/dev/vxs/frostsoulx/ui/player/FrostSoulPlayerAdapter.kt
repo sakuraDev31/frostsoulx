@@ -39,6 +39,7 @@ import dev.vxs.frostsoulx.models.MediaMetadata
 import dev.vxs.frostsoulx.playback.queues.YouTubeQueue
 import dev.vxs.frostsoulx.constants.PlayerBackgroundStyle
 import dev.vxs.frostsoulx.constants.PlayerDesignStyle
+import dev.vxs.frostsoulx.constants.StereoSurroundEnabledKey
 import dev.vxs.frostsoulx.playback.PlayerConnection
 import dev.vxs.frostsoulx.ui.player.frostsoul.FrostSoulPlayer
 import dev.vxs.frostsoulx.ui.player.frostsoul.FrostSoulPlayerActions
@@ -48,6 +49,7 @@ import dev.vxs.frostsoulx.ui.player.frostsoul.FrostSoulTrack
 import dev.vxs.frostsoulx.ui.player.frostsoul.rememberFrostSoulPalette
 import dev.vxs.frostsoulx.ui.utils.HeaderDownloadItem
 import dev.vxs.frostsoulx.ui.utils.sendAddMissingDownloads
+import dev.vxs.frostsoulx.utils.rememberPreference
 
 @Composable
 internal fun FrostSoulPlayerAdapter(
@@ -75,12 +77,14 @@ internal fun FrostSoulPlayerAdapter(
     canvasPrimaryUrl: String? = null,
     canvasFallbackUrl: String? = null,
     onOpenSleepTimer: () -> Unit = {},
+    onOpenSpatialAudio: () -> Unit = {},
     onSearchTrack: () -> Unit = {},
     onOpenAlbum: () -> Unit = {},
     onOpenArtist: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val palette = rememberFrostSoulPalette(mediaMetadata.thumbnailUrl)
+    val (spatialAudioEnabled) = rememberPreference(StereoSurroundEnabledKey, defaultValue = false)
     val lyricsMenuViewModel: LyricsMenuViewModel = hiltViewModel()
     val isRefetchingLyrics by lyricsMenuViewModel.isRefetching.collectAsStateWithLifecycle()
     val database = LocalDatabase.current
@@ -187,6 +191,7 @@ internal fun FrostSoulPlayerAdapter(
             isRefetchingLyrics,
             sleepTimerActive,
             sleepTimerRemainingMs,
+            spatialAudioEnabled,
             repeatMode,
             shuffleModeEnabled,
             blurRadius,
@@ -224,6 +229,7 @@ internal fun FrostSoulPlayerAdapter(
                 downloadProgress = downloadProgress,
                 sleepTimerActive = sleepTimerActive,
                 sleepTimerRemainingMs = sleepTimerRemainingMs,
+                spatialAudioEnabled = spatialAudioEnabled,
                 repeatMode = repeatMode,
                 shuffleModeEnabled = shuffleModeEnabled,
                 blurRadius = blurRadius,
@@ -235,7 +241,7 @@ internal fun FrostSoulPlayerAdapter(
             )
         }
     val actions =
-        remember(playerConnection, queueWindows, onCollapse, applicationContext, mediaMetadata, isRefetchingLyrics, downloads, onOpenSleepTimer, onOpenOptions, onOpenAlbum, database, syncUtils) {
+        remember(playerConnection, queueWindows, onCollapse, applicationContext, mediaMetadata, isRefetchingLyrics, downloads, onOpenSleepTimer, onOpenSpatialAudio, onOpenOptions, onOpenAlbum, database, syncUtils) {
             FrostSoulPlayerActions(
                 onDismiss = onCollapse,
                 onTogglePlayPause = { playerConnection.player.togglePlayPause() },
@@ -250,6 +256,7 @@ internal fun FrostSoulPlayerAdapter(
                 onOpenAudioOutput = {
                     SystemMediaControlResolver.openMediaOutputSwitcher(applicationContext)
                 },
+                onOpenSpatialAudio = onOpenSpatialAudio,
                 onDownload = {
                     sendAddMissingDownloads(
                         context = applicationContext,

@@ -26,6 +26,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
@@ -395,7 +396,7 @@ private class SpringFeedbackIndicationNode(
         }
     }
 
-    private fun ContentDrawScope.drawPressOverlay(alpha: Float) {
+    private fun DrawScope.drawPressOverlay(alpha: Float) {
         if (alpha <= 0.002f) return
         val origin = if (pressPosition != Offset.Unspecified) pressPosition else center
         val radius = max(size.width, size.height).coerceAtLeast(1f) * 0.85f

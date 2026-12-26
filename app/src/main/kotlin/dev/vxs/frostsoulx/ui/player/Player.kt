@@ -1303,6 +1303,12 @@ if (!aodModeEnabled) {
                             showSleepTimerDialog = true
                         }
                     },
+                    onOpenSpatialAudio = {
+                        state.collapseSoft()
+                        navController.navigate("settings/surround") {
+                            launchSingleTop = true
+                        }
+                    },
                     onSearchTrack = {
                         state.collapseSoft()
                         navController.navigate(onlineSearchResultRoute(metadata.title))

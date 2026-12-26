@@ -221,6 +221,7 @@ fun PlayerTitleSection(
         transitionSpec = { fadeIn() togetherWith fadeOut() },
         label = "",
     ) { title ->
+        val titleInteraction = remember { MutableInteractionSource() }
         PlayerTitleText(
             title = title,
             explicit = mediaMetadata.explicit,
@@ -230,20 +231,16 @@ fun PlayerTitleSection(
             modifier =
                 Modifier
                     .basicMarquee()
-                    .let { baseModifier ->
-                        val interactionSource = remember { MutableInteractionSource() }
-                        baseModifier
-                            .springPressFeedback(
-                                interactionSource = interactionSource,
-                                pressedScale = SpringFeedbackDefaults.SubtlePressScale,
-                            ).combinedClickable(
-                                enabled = true,
-                                indication = null,
-                                interactionSource = interactionSource,
-                                onClick = actions.onTitleClick,
-                                onLongClick = actions.onCopyTitle,
-                            )
-                    },
+                    .springPressFeedback(
+                        interactionSource = titleInteraction,
+                        pressedScale = SpringFeedbackDefaults.SubtlePressScale,
+                    ).combinedClickable(
+                        enabled = true,
+                        indication = null,
+                        interactionSource = titleInteraction,
+                        onClick = actions.onTitleClick,
+                        onLongClick = actions.onCopyTitle,
+                    ),
         )
     }
 
