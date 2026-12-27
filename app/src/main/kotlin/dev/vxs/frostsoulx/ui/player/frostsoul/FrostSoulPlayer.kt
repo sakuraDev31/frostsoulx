@@ -71,7 +71,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -220,13 +219,20 @@ internal fun FrostSoulPlayer(
     val previousQueue = remember(uiState.queue, currentQueuePosition) {
         if (currentQueuePosition >= 0) uiState.queue.take(currentQueuePosition) else emptyList()
     }
-    val upcomingQueue = remember(uiState.queue, currentQueuePosition) {
-        if (currentQueuePosition >= 0) uiState.queue.drop(currentQueuePosition + 1) else uiState.queue
+    val userUpNextQueue = remember(uiState.queue, currentQueuePosition) {
+        uiState.queue.filterIndexed { index, item ->
+            (currentQueuePosition < 0 || index > currentQueuePosition) && item.isUserQueued
+        }
+    }
+    val playingQueue = remember(uiState.queue, currentQueuePosition) {
+        uiState.queue.filterIndexed { index, item ->
+            (currentQueuePosition >= 0 && index <= currentQueuePosition) || !item.isUserQueued
+        }
     }
     val visibleQueue = when (queueTab) {
         1 -> previousQueue
-        2 -> upcomingQueue
-        else -> uiState.queue
+        2 -> userUpNextQueue
+        else -> playingQueue
     }
     BackHandler(enabled = queueVisible) { queueVisible = false }
     val queueListState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -505,8 +511,8 @@ internal fun FrostSoulPlayer(
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
         ) {
             val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f || FrostSoulTheme.colors.background.luminance() > 0.5f
-            val queueShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-            val queueSheetBackground = if (isLight) Color(0xFFF6F7FB).copy(alpha = 0.94f) else Color(0xFF14161D).copy(alpha = 0.93f)
+            val queueShape = RoundedCornerShape(0.dp)
+            val queueSheetBackground = if (isLight) Color(0xFFF6F7FB).copy(alpha = 0.96f) else Color(0xFF14161D).copy(alpha = 0.96f)
             val queueSheetOnSurface = if (isLight) MaterialTheme.colorScheme.onSurface else Color.White
             val queueSheetMuted = if (isLight) MaterialTheme.colorScheme.onSurfaceVariant else Color.White.copy(alpha = 0.48f)
             val queueAccentTarget = rememberFrostSoulDynamicAccent()
@@ -523,8 +529,9 @@ internal fun FrostSoulPlayer(
                 ),
             )
 
-            Column(
-                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.66f)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
                     .shadow(
                         elevation = 28.dp,
                         shape = queueShape,
@@ -534,116 +541,194 @@ internal fun FrostSoulPlayer(
                     )
                     .clip(queueShape)
                     .background(queueSheetBackground)
-                    .border(width = 1.dp, brush = queueSheetBorder, shape = queueShape)
-                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom))
-                    .padding(horizontal = 16.dp),
+                    .border(width = 0.dp, brush = queueSheetBorder, shape = queueShape)
+                    .windowInsetsPadding(
+                        WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Bottom),
+                    ),
             ) {
-                var queueDismissDrag by remember { mutableFloatStateOf(0f) }
-                val dismissThreshold = with(LocalDensity.current) { 64.dp.toPx() }
                 Column(
-                    Modifier.fillMaxWidth().pointerInput(dismissThreshold) {
-                        detectVerticalDragGestures(
-                            onDragStart = { queueDismissDrag = 0f },
-                            onVerticalDrag = { change, amount ->
-                                change.consume()
-                                queueDismissDrag = (queueDismissDrag + amount).coerceAtLeast(0f)
-                            },
-                            onDragEnd = {
-                                if (queueDismissDrag > dismissThreshold) queueVisible = false
-                                queueDismissDrag = 0f
-                            },
-                            onDragCancel = { queueDismissDrag = 0f },
-                        )
-                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
                 ) {
-                    Box(
-                        Modifier
-                            .padding(top = 8.dp, bottom = 2.dp)
-                            .width(36.dp)
-                            .height(4.dp)
-                            .clip(CircleShape)
-                            .background(queueSheetMuted.copy(alpha = 0.35f))
-                            .align(Alignment.CenterHorizontally),
-                    )
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    var queueDismissDrag by remember { mutableFloatStateOf(0f) }
+                    val dismissThreshold = with(LocalDensity.current) { 64.dp.toPx() }
+                    Column(
+                        Modifier.fillMaxWidth().pointerInput(dismissThreshold) {
+                            detectVerticalDragGestures(
+                                onDragStart = { queueDismissDrag = 0f },
+                                onVerticalDrag = { change, amount ->
+                                    change.consume()
+                                    queueDismissDrag = (queueDismissDrag + amount).coerceAtLeast(0f)
+                                },
+                                onDragEnd = {
+                                    if (queueDismissDrag > dismissThreshold) queueVisible = false
+                                    queueDismissDrag = 0f
+                                },
+                                onDragCancel = { queueDismissDrag = 0f },
+                            )
+                        },
                     ) {
-                        // These are queue positions, not fabricated listening-history counts.
-                        val tabs = listOf("Playing" to uiState.queue.size, "Previous" to previousQueue.size, "Up next" to upcomingQueue.size)
-                        tabs.forEachIndexed { index, (label, count) ->
-                            Column(
-                                Modifier.weight(1f).clickable(role = Role.Tab) {
-                                    queueTab = index
-                                    scope.launch { queueListState.scrollToItem(0) }
-                                }.padding(vertical = 8.dp),
-                            ) {
-                                Text(
-                                    buildAnnotatedString {
-                                        append(label)
-                                        withStyle(SpanStyle(fontSize = 10.sp)) { append(" $count") }
-                                    },
-                                    color = if (queueTab == index) queueSheetOnSurface else queueSheetMuted,
-                                    fontSize = 16.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                Box(
-                                    Modifier
-                                        .width(62.dp)
-                                        .height(2.5.dp)
-                                        .clip(CircleShape)
-                                        .background(if (queueTab == index) queueAccent else Color.Transparent),
-                                )
+                        Box(
+                            Modifier
+                                .padding(top = 8.dp, bottom = 2.dp)
+                                .width(36.dp)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(queueSheetMuted.copy(alpha = 0.35f))
+                                .align(Alignment.CenterHorizontally),
+                        )
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            // Playing shows the app/radio queue; Up next shows only user-added priority tracks.
+                            val tabs = listOf("Playing" to playingQueue.size, "Previous" to previousQueue.size, "Up next" to userUpNextQueue.size)
+                            tabs.forEachIndexed { index, (label, count) ->
+                                Column(
+                                    Modifier.weight(1f).clickable(role = Role.Tab) {
+                                        queueTab = index
+                                        scope.launch { queueListState.scrollToItem(0) }
+                                    }.padding(vertical = 8.dp),
+                                ) {
+                                    Text(
+                                        buildAnnotatedString {
+                                            append(label)
+                                            withStyle(SpanStyle(fontSize = 10.sp)) { append(" $count") }
+                                        },
+                                        color = if (queueTab == index) queueSheetOnSurface else queueSheetMuted,
+                                        fontSize = 16.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Box(
+                                        Modifier
+                                            .width(62.dp)
+                                            .height(2.5.dp)
+                                            .clip(CircleShape)
+                                            .background(if (queueTab == index) queueAccent else Color.Transparent),
+                                    )
+                                }
                             }
                         }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            FSIconButton(
+                                painterResource(R.drawable.shuffle), "Toggle shuffle", actions.onToggleShuffle,
+                                active = uiState.shuffleModeEnabled, buttonSize = 48.dp, iconSize = 20.dp,
+                                showContainer = false, dimBackdrop = false,
+                                tintOverride = if (uiState.shuffleModeEnabled) queueAccent else queueSheetMuted,
+                            )
+                            Text(
+                                if (uiState.shuffleModeEnabled) "Shuffle on" else "Shuffle",
+                                color = if (uiState.shuffleModeEnabled) queueAccent else queueSheetMuted, fontSize = 12.sp,
+                                modifier = Modifier.weight(1f),
+                            )
+                            FSIconButton(
+                                painterResource(R.drawable.all_inclusive),
+                                if (uiState.infiniteQueueEnabled) {
+                                    "Infinity mode on (loads up to 4 hours ahead)"
+                                } else {
+                                    "Infinity mode off"
+                                },
+                                actions.onToggleInfiniteQueue,
+                                active = uiState.infiniteQueueEnabled,
+                                buttonSize = 48.dp,
+                                iconSize = 21.dp,
+                                showContainer = uiState.infiniteQueueEnabled,
+                                dimBackdrop = false,
+                                tintOverride = if (uiState.infiniteQueueEnabled) queueAccent else queueSheetMuted,
+                            )
+                            FSIconButton(
+                                painterResource(R.drawable.download), "Download queue", actions.onDownloadQueue,
+                                buttonSize = 48.dp, iconSize = 20.dp, showContainer = false, dimBackdrop = false,
+                                tintOverride = queueSheetMuted,
+                            )
+                            FSIconButton(
+                                painterResource(R.drawable.more_vert), "Queue options", actions.onOpenOptions,
+                                buttonSize = 48.dp, iconSize = 20.dp, showContainer = false, dimBackdrop = false,
+                                tintOverride = queueSheetMuted,
+                            )
+                        }
                     }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        FSIconButton(
-                            painterResource(R.drawable.shuffle), "Toggle shuffle", actions.onToggleShuffle,
-                            active = uiState.shuffleModeEnabled, buttonSize = 48.dp, iconSize = 20.dp,
-                            showContainer = false, dimBackdrop = false,
-                            tintOverride = if (uiState.shuffleModeEnabled) queueAccent else queueSheetMuted,
-                        )
-                        Text(
-                            if (uiState.shuffleModeEnabled) "Shuffle on" else "Shuffle",
-                            color = if (uiState.shuffleModeEnabled) queueAccent else queueSheetMuted, fontSize = 12.sp,
+                    if (queueTab == 2 && userUpNextQueue.isEmpty()) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "No songs added yet\nSearch & add songs to Up next for priority play",
+                                color = queueSheetMuted,
+                                fontSize = 14.sp,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    } else {
+                        FSQueue(
+                            title = "",
+                            queue = visibleQueue,
+                            listState = queueListState,
+                            isPlaying = uiState.isPlaying,
+                            onToggleLike = actions.onToggleQueueLike,
+                            onRemove = actions.onRemoveQueueItem,
+                            onSelect = actions.onSelectQueueItem,
+                            accent = queueAccent,
+                            textColor = queueSheetOnSurface,
+                            mutedTextColor = queueSheetMuted,
                             modifier = Modifier.weight(1f),
-                        )
-                        FSIconButton(
-                            painterResource(R.drawable.location_on), "Scroll to current song", {
-                                queueTab = 0
-                                if (currentQueuePosition >= 0) scope.launch { queueListState.animateScrollToItem(currentQueuePosition) }
-                            },
-                            buttonSize = 48.dp, iconSize = 20.dp, showContainer = false, dimBackdrop = false,
-                            tintOverride = queueSheetMuted,
-                        )
-                        FSIconButton(
-                            painterResource(R.drawable.download), "Download queue", actions.onDownloadQueue,
-                            buttonSize = 48.dp, iconSize = 20.dp, showContainer = false, dimBackdrop = false,
-                            tintOverride = queueSheetMuted,
-                        )
-                        FSIconButton(
-                            painterResource(R.drawable.more_vert), "Queue options", actions.onOpenOptions,
-                            buttonSize = 48.dp, iconSize = 20.dp, showContainer = false, dimBackdrop = false,
-                            tintOverride = queueSheetMuted,
                         )
                     }
                 }
-                FSQueue(
-                    title = "",
-                    queue = visibleQueue,
-                    listState = queueListState,
-                    isPlaying = uiState.isPlaying,
-                    onToggleLike = actions.onToggleQueueLike,
-                    onRemove = actions.onRemoveQueueItem,
-                    onSelect = actions.onSelectQueueItem,
-                    accent = queueAccent,
-                    textColor = queueSheetOnSurface,
-                    mutedTextColor = queueSheetMuted,
-                    modifier = Modifier.weight(1f),
-                )
+
+                // Floating locate-current-track button on the bottom-right, using the refined
+                // concentric-circles crosshair icon.
+                val locateInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 18.dp, bottom = 24.dp)
+                        .size(46.dp)
+                        .springPressFeedback(
+                            interactionSource = locateInteraction,
+                            pressedScale = SpringFeedbackDefaults.CompactPressScale,
+                        )
+                        .shadow(
+                            elevation = 10.dp,
+                            shape = CircleShape,
+                            spotColor = Color.Black.copy(alpha = 0.55f),
+                            ambientColor = Color.Black.copy(alpha = 0.35f),
+                        )
+                        .clip(CircleShape)
+                        .background(
+                            if (isLight) Color(0xFFFFFFFF).copy(alpha = 0.92f) else Color(0xFF1A1E26).copy(alpha = 0.90f),
+                            CircleShape,
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = queueAccent.copy(alpha = 0.42f),
+                            shape = CircleShape,
+                        )
+                        .clickable(
+                            interactionSource = locateInteraction,
+                            indication = null,
+                            role = Role.Button,
+                            onClick = {
+                                queueTab = 0
+                                val targetIndex = playingQueue.indexOfFirst { it.isCurrent }
+                                if (targetIndex >= 0) {
+                                    scope.launch { queueListState.animateScrollToItem(targetIndex) }
+                                }
+                            },
+                        ),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.locate_current_track),
+                        contentDescription = "Scroll to current song",
+                        tint = queueAccent,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
         }
     }

@@ -856,6 +856,7 @@ class MusicService :
     private lateinit var widgetUpdater: MusicServiceWidgetUpdater
 
     val autoAddedMediaIds: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
+    val userQueuedMediaIds = MutableStateFlow<Set<String>>(emptySet())
 
     private var consecutivePlaybackErr = 0
 
@@ -4259,10 +4260,13 @@ class MusicService :
                             .mapTo(mutableSetOf()) { player.getMediaItemAt(it).mediaId }
                     val explicitQueueIds = knownIds.toList()
                     val newItems = status.items.filter { knownIds.add(it.mediaId) }.toMutableList()
+                    var upcomingDurationMs = newItems.sumOf {
+                        (it.mediaMetadata.durationMs ?: INFINITE_QUEUE_DEFAULT_TRACK_DURATION_MS).coerceAtLeast(0L)
+                    }
                     var loadedPageCount = 1
 
                     while (
-                        newItems.isEmpty() &&
+                        upcomingDurationMs < INFINITE_QUEUE_TARGET_DURATION_MS &&
                         radioQueue.hasNextPage() &&
                         loadedPageCount < INFINITE_QUEUE_MAX_BOOTSTRAP_PAGES
                     ) {
@@ -4273,7 +4277,26 @@ class MusicService :
                                     .nextPage()
                                     .filterPlaybackContent(hideExplicit, hideVideo)
                             }
-                        newItems += page.filter { knownIds.add(it.mediaId) }
+                        val added = page.filter { knownIds.add(it.mediaId) }
+                        if (added.isEmpty() && newItems.isNotEmpty()) break
+                        newItems += added
+                        upcomingDurationMs += added.sumOf {
+                            (it.mediaMetadata.durationMs ?: INFINITE_QUEUE_DEFAULT_TRACK_DURATION_MS).coerceAtLeast(0L)
+                        }
+                    }
+
+                    // Keep each infinity batch capped at ~4 hours so the queue stays responsive.
+                    if (newItems.size > 1 && upcomingDurationMs > INFINITE_QUEUE_TARGET_DURATION_MS) {
+                        var keptDuration = 0L
+                        val trimmed = ArrayList<MediaItem>(newItems.size)
+                        for (item in newItems) {
+                            val d = (item.mediaMetadata.durationMs ?: INFINITE_QUEUE_DEFAULT_TRACK_DURATION_MS).coerceAtLeast(0L)
+                            if (trimmed.isNotEmpty() && keptDuration + d > INFINITE_QUEUE_TARGET_DURATION_MS) break
+                            trimmed += item
+                            keptDuration += d
+                        }
+                        newItems.clear()
+                        newItems.addAll(trimmed)
                     }
 
                     if (generation != infiniteQueueGeneration) return@launch
@@ -4393,9 +4416,19 @@ class MusicService :
                                     ?.associate { it.name.trim().lowercase() to it.share }
                                     .orEmpty(),
                             shortTermGenres = sessionGenreMap,
-                            explorationPreference = 0.45f,
-                            familiarityPreference = 0.55f,
+                            explorationPreference = 0.62f,
+                            familiarityPreference = 0.38f,
                         )
+                        val knownListenedSongIds =
+                            buildSet {
+                                addAll(explicitQueueIds)
+                                addAll(recentIds)
+                                additionalCandidates.forEach { candidate ->
+                                    if (candidate.feature.interaction.plays > 0 || candidate.feature.interaction.likes > 0) {
+                                        add(candidate.track.id)
+                                    }
+                                }
+                            }
                         val now = LocalDateTime.now()
                         val recommendationContext = RecommendationContext(
                             hourOfDay = now.hour,
@@ -4414,6 +4447,7 @@ class MusicService :
                             sessionState = sessionState,
                             userProfile = userTasteProfile,
                             autoplayEnabled = true,
+                            explorationLevel = 0.62f,
                         )
                         val autoplayStartedAtNs = System.nanoTime()
                         val orderedItems =
@@ -4423,6 +4457,7 @@ class MusicService :
                                     context = recommendationContext,
                                     seed = seedMediaId.hashCode().toLong(),
                                     additionalCandidates = additionalCandidates,
+                                    knownListenedSongIds = knownListenedSongIds,
                                 )
                             }
                         val autoplayPlan = intelligenceAutoplayCoordinator.lastPlan
@@ -4487,6 +4522,14 @@ class MusicService :
             }
     }
 
+    fun setInfiniteQueueEnabled(enabled: Boolean) {
+        if (enabled) {
+            onInfiniteQueueEnabled()
+        } else {
+            cancelInfiniteQueueBootstrap()
+        }
+    }
+
     private fun cancelInfiniteQueueBootstrap() {
         infiniteQueueGeneration++
         infiniteQueueJob?.cancel()
@@ -4542,6 +4585,9 @@ class MusicService :
             return
         }
         suppressAutoPlayback = false
+        val addedIds = allowedItems.map { it.mediaId }
+        addedIds.forEach { autoAddedMediaIds.remove(it) }
+        userQueuedMediaIds.value = userQueuedMediaIds.value + addedIds
         ensureScopesActive()
         scope.launch(SilentHandler) {
             playbackCore?.insertNext(allowedItems)
@@ -4640,9 +4686,13 @@ class MusicService :
             return
         }
         suppressAutoPlayback = false
+        val addedIds = allowedItems.map { it.mediaId }
+        addedIds.forEach { autoAddedMediaIds.remove(it) }
+        userQueuedMediaIds.value = userQueuedMediaIds.value + addedIds
         ensureScopesActive()
         scope.launch(SilentHandler) {
-            playbackCore?.insertLater(allowedItems)
+            // Priority playback by default: user-added Up next tracks play before the app's auto-queue.
+            playbackCore?.insertNext(allowedItems)
         }
     }
 
@@ -9440,7 +9490,9 @@ class MusicService :
         private const val TAG = "MusicService"
         private const val AUDIO_EFFECT_INITIALIZATION_MAX_ATTEMPTS = 4
         private const val AUDIO_EFFECT_INITIALIZATION_RETRY_DELAY_MS = 250L
-        private const val INFINITE_QUEUE_MAX_BOOTSTRAP_PAGES = 3
+        private const val INFINITE_QUEUE_MAX_BOOTSTRAP_PAGES = 10
+        private const val INFINITE_QUEUE_TARGET_DURATION_MS = 4L * 60L * 60L * 1_000L
+        private const val INFINITE_QUEUE_DEFAULT_TRACK_DURATION_MS = 210_000L
         private const val DISCORD_SYNC_TAG = "DiscordSync"
         private const val DISCORD_HOLD_TIMEOUT_MS = 7_000L
         const val CHANNEL_ID = "music_channel_01"

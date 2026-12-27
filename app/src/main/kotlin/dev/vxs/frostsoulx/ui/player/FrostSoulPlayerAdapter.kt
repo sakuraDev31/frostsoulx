@@ -37,6 +37,7 @@ import dev.vxs.frostsoulx.extensions.toggleRepeatMode
 import dev.vxs.frostsoulx.innertube.models.WatchEndpoint
 import dev.vxs.frostsoulx.models.MediaMetadata
 import dev.vxs.frostsoulx.playback.queues.YouTubeQueue
+import dev.vxs.frostsoulx.constants.AutoLoadMoreKey
 import dev.vxs.frostsoulx.constants.PlayerBackgroundStyle
 import dev.vxs.frostsoulx.constants.PlayerDesignStyle
 import dev.vxs.frostsoulx.constants.StereoSurroundEnabledKey
@@ -85,6 +86,8 @@ internal fun FrostSoulPlayerAdapter(
 ) {
     val palette = rememberFrostSoulPalette(mediaMetadata.thumbnailUrl)
     val (spatialAudioEnabled) = rememberPreference(StereoSurroundEnabledKey, defaultValue = false)
+    val (autoLoadMore, onAutoLoadMoreChange) = rememberPreference(AutoLoadMoreKey, defaultValue = true)
+    val infiniteQueueLoading by playerConnection.service.infiniteQueueLoading.collectAsStateWithLifecycle()
     val lyricsMenuViewModel: LyricsMenuViewModel = hiltViewModel()
     val isRefetchingLyrics by lyricsMenuViewModel.isRefetching.collectAsStateWithLifecycle()
     val database = LocalDatabase.current
@@ -145,8 +148,9 @@ internal fun FrostSoulPlayerAdapter(
                 ).joinToString(separator = "  ").takeIf { it.isNotBlank() }
             }
         }
+    val userQueuedIds by playerConnection.service.userQueuedMediaIds.collectAsStateWithLifecycle()
     val queue =
-        remember(queueWindows, currentQueueIndex, likedIds) {
+        remember(queueWindows, currentQueueIndex, likedIds, userQueuedIds) {
             queueWindows.mapIndexedNotNull { index, window ->
                 val item = window.mediaItem.metadata ?: return@mapIndexedNotNull null
                 FrostSoulQueueItem(
@@ -160,6 +164,7 @@ internal fun FrostSoulPlayerAdapter(
                     durationMs = item.duration.coerceAtLeast(0).toLong() * 1_000L,
                     isCurrent = index == currentQueueIndex,
                     isLiked = item.id in likedIds,
+                    isUserQueued = item.id in userQueuedIds,
                 )
             }
         }
@@ -235,13 +240,15 @@ internal fun FrostSoulPlayerAdapter(
                 blurRadius = blurRadius,
                 palette = palette,
                 playerBackgroundStyle = playerBackgroundStyle,
+                infiniteQueueEnabled = autoLoadMore,
+                infiniteQueueLoading = infiniteQueueLoading,
                 canvasStaticUrl = canvasStaticUrl,
                 canvasPrimaryUrl = canvasPrimaryUrl,
                 canvasFallbackUrl = canvasFallbackUrl,
             )
         }
     val actions =
-        remember(playerConnection, queueWindows, onCollapse, applicationContext, mediaMetadata, isRefetchingLyrics, downloads, onOpenSleepTimer, onOpenSpatialAudio, onOpenOptions, onOpenAlbum, database, syncUtils) {
+        remember(playerConnection, queueWindows, onCollapse, applicationContext, mediaMetadata, isRefetchingLyrics, downloads, onOpenSleepTimer, onOpenSpatialAudio, onOpenOptions, onOpenAlbum, database, syncUtils, autoLoadMore, onAutoLoadMoreChange) {
             FrostSoulPlayerActions(
                 onDismiss = onCollapse,
                 onTogglePlayPause = { playerConnection.player.togglePlayPause() },
@@ -299,6 +306,11 @@ internal fun FrostSoulPlayerAdapter(
                             .distinctBy { it.id }.map { HeaderDownloadItem(id = it.id, title = it.title) },
                         downloads = downloads,
                     )
+                },
+                onToggleInfiniteQueue = {
+                    val next = !autoLoadMore
+                    onAutoLoadMoreChange(next)
+                    playerConnection.service.setInfiniteQueueEnabled(next)
                 },
                 onSelectQueueItem = { queueIndex ->
 

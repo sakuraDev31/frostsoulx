@@ -118,6 +118,7 @@ internal data class FrostSoulQueueItem(
     val durationMs: Long = 0L,
     val isCurrent: Boolean,
     val isLiked: Boolean = false,
+    val isUserQueued: Boolean = false,
 )
 
 @Immutable
@@ -155,6 +156,8 @@ internal data class FrostSoulPlayerUiState(
     val spatialAudioEnabled: Boolean = false,
     val repeatMode: Int = 0,
     val shuffleModeEnabled: Boolean = false,
+    val infiniteQueueEnabled: Boolean = true,
+    val infiniteQueueLoading: Boolean = false,
     val blurRadius: Float = 48f,
     val palette: FrostSoulPalette = FrostSoulPalette.Default,
     val playerBackgroundStyle: PlayerBackgroundStyle = PlayerBackgroundStyle.GLOW_ANIMATED,
@@ -197,6 +200,7 @@ internal data class FrostSoulPlayerActions(
     val onRemoveQueueItem: (Int) -> Unit = {},
     val onToggleQueueLike: (Int) -> Unit = {},
     val onDownloadQueue: () -> Unit = {},
+    val onToggleInfiniteQueue: () -> Unit = {},
     val onPlayRecommendedSong: (MediaMetadata) -> Unit = {},
     val onQueueRecommendedSong: (MediaMetadata) -> Unit = {},
 )

@@ -140,6 +140,7 @@ class IntelligenceAutoplayCoordinator {
         context: RecommendationContext,
         seed: Long,
         additionalCandidates: List<RecommendationCandidate> = emptyList(),
+        knownListenedSongIds: Set<String> = emptySet(),
     ): List<MediaItem> {
         if (items.isEmpty() && additionalCandidates.isEmpty() || !context.autoplayEnabled || context.queueState.isLocked) {
             _lastPlan = AutoplayPlan(emptyList(), emptyList())
@@ -172,19 +173,35 @@ class IntelligenceAutoplayCoordinator {
             limit = items.size + additionalCandidates.size,
             maxPerArtist = 3,
         )
-        val sessionPool = filtered.filter { it.source == CandidateSource.Transition || it.source == CandidateSource.LastFm }
-        val longTermPool = filtered.filter { it.source == CandidateSource.Library || it.source == CandidateSource.Recent || it.source == CandidateSource.ForgottenFavorite }
+        // Strictly separate unheard discovery tracks from already-listened tracks so radio
+        // repeats don't crowd out fresh recommendations across sessions.
+        val unheardPool = filtered.filter { candidate ->
+            candidate.track.id !in knownListenedSongIds &&
+                candidate.feature.interaction.plays == 0 &&
+                candidate.feature.interaction.likes == 0
+        }
+        val familiarPool = filtered.filter { candidate ->
+            candidate.track.id in knownListenedSongIds ||
+                candidate.feature.interaction.plays > 0 ||
+                candidate.feature.interaction.likes > 0
+        }
+        val targetDiscoveryRatio = context.explorationLevel.coerceIn(0.60f, 0.63f)
         val balancedPool =
-            if (sessionPool.isNotEmpty() && longTermPool.isNotEmpty()) {
-                // Blend current-song session tracks and long-term taste tracks in a balanced mix.
+            if (unheardPool.isNotEmpty() && familiarPool.isNotEmpty()) {
                 val mixed = ArrayList<RecommendationCandidate>(filtered.size)
-                var s = 0
-                var l = 0
-                while (s < sessionPool.size || l < longTermPool.size) {
-                    repeat(2) {
-                        if (s < sessionPool.size) mixed += sessionPool[s++]
+                var u = 0
+                var f = 0
+                var accumulator = 0f
+                while (u < unheardPool.size || f < familiarPool.size) {
+                    accumulator += targetDiscoveryRatio
+                    if (accumulator >= 1f && u < unheardPool.size) {
+                        mixed += unheardPool[u++]
+                        accumulator -= 1f
+                    } else if (f < familiarPool.size) {
+                        mixed += familiarPool[f++]
+                    } else if (u < unheardPool.size) {
+                        mixed += unheardPool[u++]
                     }
-                    if (l < longTermPool.size) mixed += longTermPool[l++]
                 }
                 mixed
             } else {
