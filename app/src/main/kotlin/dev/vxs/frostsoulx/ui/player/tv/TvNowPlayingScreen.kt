@@ -23,6 +23,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -49,8 +50,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -91,10 +92,8 @@ import dev.vxs.frostsoulx.utils.rememberPreference
 import kotlinx.coroutines.delay
 
 /**
- * 10-foot landscape Smart TV Now Playing screen designed for D-pad remotes.
- * Left pane: large artwork & track metadata.
- * Right pane: auto-scrolling synced lyrics or D-pad navigable queue.
- * Bottom strip: D-pad seekbar (Left/Right skips 10s) and large focusable transport buttons.
+ * Unified landscape Smart TV Now Playing screen containing the main player (artwork + controls),
+ * synced lyrics, and separated Playing / Up next queues in one responsive screen.
  */
 @Composable
 internal fun TvNowPlayingScreen(
@@ -113,6 +112,7 @@ internal fun TvNowPlayingScreen(
     val shuffleEnabled by playerConnection.shuffleModeEnabled.collectAsStateWithLifecycle()
     val queueWindows by playerConnection.queueWindows.collectAsStateWithLifecycle()
     val currentMediaItemIndex by playerConnection.currentMediaItemIndex.collectAsStateWithLifecycle()
+    val userQueuedIds by playerConnection.service.userQueuedMediaIds.collectAsStateWithLifecycle()
     val (autoLoadMore, onAutoLoadMoreChange) = rememberPreference(AutoLoadMoreKey, defaultValue = true)
 
     val applicationContext = LocalContext.current.applicationContext
@@ -126,9 +126,29 @@ internal fun TvNowPlayingScreen(
     val lyricLines = lyricsDocument?.original?.lines.orEmpty()
     val activeLyricIndex = lyricsSyncState.currentLineIndex.takeIf { it in lyricLines.indices } ?: -1
 
+    // 0 = Lyrics, 1 = Playing (app/radio queue), 2 = Up next (user-added priority queue)
+    var activeTab by remember { mutableIntStateOf(0) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
-    var showQueue by remember { mutableStateOf(false) }
+
+    val showQueue = activeTab != 0
+    val indexedQueue = remember(queueWindows, currentMediaItemIndex, userQueuedIds) {
+        queueWindows.mapIndexedNotNull { index, window ->
+            val item = window.mediaItem.metadata ?: return@mapIndexedNotNull null
+            Triple(index, item, item.id in userQueuedIds)
+        }
+    }
+    val appQueue = remember(indexedQueue, currentMediaItemIndex) {
+        indexedQueue.filter { (index, _, isUser) ->
+            (currentMediaItemIndex >= 0 && index <= currentMediaItemIndex) || !isUser
+        }
+    }
+    val upNextQueue = remember(indexedQueue, currentMediaItemIndex) {
+        indexedQueue.filter { (index, _, isUser) ->
+            (currentMediaItemIndex < 0 || index > currentMediaItemIndex) && isUser
+        }
+    }
+    val shownQueue = if (activeTab == 2) upNextQueue else appQueue
 
     val playPauseFocusRequester = remember { FocusRequester() }
     val lyricsListState = rememberLazyListState()
@@ -149,15 +169,16 @@ internal fun TvNowPlayingScreen(
         }
     }
 
-    LaunchedEffect(activeLyricIndex, showQueue) {
-        if (!showQueue && activeLyricIndex >= 0) {
+    LaunchedEffect(activeLyricIndex, activeTab) {
+        if (activeTab == 0 && activeLyricIndex >= 0) {
             lyricsListState.animateScrollToItem((activeLyricIndex - 2).coerceAtLeast(0))
         }
     }
 
-    LaunchedEffect(currentMediaItemIndex, showQueue) {
-        if (showQueue && currentMediaItemIndex >= 0 && currentMediaItemIndex < queueWindows.size) {
-            queueListState.animateScrollToItem(currentMediaItemIndex)
+    LaunchedEffect(currentMediaItemIndex, activeTab) {
+        if (activeTab == 1 && currentMediaItemIndex >= 0) {
+            val pos = appQueue.indexOfFirst { it.first == currentMediaItemIndex }
+            if (pos >= 0) queueListState.animateScrollToItem(pos)
         }
     }
 
@@ -168,11 +189,24 @@ internal fun TvNowPlayingScreen(
     val isLiked = currentSong?.song?.liked ?: mediaMetadata?.liked ?: false
     val accent = MaterialTheme.colorScheme.primary
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(Color(0xFF0A0C10)),
     ) {
+        val compact = maxHeight < 520.dp
+        val hPad = if (compact) 20.dp else 48.dp
+        val vPad = if (compact) 12.dp else 32.dp
+        val colGap = if (compact) 20.dp else 48.dp
+        val artFraction = if (compact) 0.62f else 0.86f
+        val titleSp = if (compact) 18.sp else 30.sp
+        val subtitleSp = if (compact) 13.sp else 18.sp
+        val activeLyricSp = if (compact) 19.sp else 30.sp
+        val inactiveLyricSp = if (compact) 14.sp else 22.sp
+        val ctrlPrimarySize = if (compact) 52.dp else 72.dp
+        val ctrlSecondarySize = if (compact) 44.dp else 58.dp
+        val ctrlSmallSize = if (compact) 40.dp else 52.dp
+
         if (!artworkUrl.isNullOrBlank()) {
             AsyncImage(
                 model = artworkUrl,
@@ -200,28 +234,28 @@ internal fun TvNowPlayingScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 48.dp, vertical = 32.dp),
+                .padding(horizontal = hPad, vertical = vPad),
         ) {
             Row(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(48.dp),
+                horizontalArrangement = Arrangement.spacedBy(colGap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Left column: large artwork + readable 10-foot track metadata.
+                // Left column: large artwork + readable track metadata.
                 Column(
                     modifier = Modifier
-                        .weight(0.42f)
+                        .weight(0.38f)
                         .fillMaxHeight(),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(0.86f)
+                            .fillMaxWidth(artFraction)
                             .aspectRatio(1f)
-                            .clip(RoundedCornerShape(24.dp))
+                            .clip(RoundedCornerShape(if (compact) 16.dp else 24.dp))
                             .background(Color(0xFF1A1E26)),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -237,55 +271,72 @@ internal fun TvNowPlayingScreen(
                                 painter = painterResource(R.drawable.lyrics),
                                 contentDescription = null,
                                 tint = Color.White.copy(alpha = 0.45f),
-                                modifier = Modifier.size(64.dp),
+                                modifier = Modifier.size(if (compact) 40.dp else 64.dp),
                             )
                         }
                     }
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(if (compact) 10.dp else 22.dp))
                     Text(
                         text = title,
                         color = Color.White,
-                        fontSize = 30.sp,
+                        fontSize = titleSp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         text = if (album.isNotBlank()) "$artist • $album" else artist,
                         color = Color.White.copy(alpha = 0.72f),
-                        fontSize = 18.sp,
+                        fontSize = subtitleSp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
 
-                // Right column: synced lyrics or D-pad navigable queue.
+                // Right column: unified Lyrics | Playing | Up next tabs inside the main player.
                 Column(
                     modifier = Modifier
-                        .weight(0.58f)
+                        .weight(0.62f)
                         .fillMaxHeight(),
                 ) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(bottom = 16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = if (compact) 8.dp else 16.dp),
                     ) {
                         TvPillButton(
                             label = "Lyrics",
-                            selected = !showQueue,
+                            selected = activeTab == 0,
                             accent = accent,
-                            onClick = { showQueue = false },
+                            onClick = { activeTab = 0 },
                         )
                         TvPillButton(
-                            label = "Queue (${queueWindows.size})",
-                            selected = showQueue,
+                            label = "Playing (${appQueue.size})",
+                            selected = activeTab == 1,
                             accent = accent,
-                            onClick = { showQueue = true },
+                            onClick = { activeTab = 1 },
+                        )
+                        TvPillButton(
+                            label = "Up next (${upNextQueue.size})",
+                            selected = activeTab == 2,
+                            accent = accent,
+                            onClick = { activeTab = 2 },
+                        )
+                        Spacer(Modifier.weight(1f))
+                        TvControlButton(
+                            iconRes = R.drawable.expand_more,
+                            contentDescription = "Minimize player",
+                            accent = accent,
+                            size = if (compact) 36.dp else 44.dp,
+                            iconSize = if (compact) 20.dp else 24.dp,
+                            onClick = onDismiss,
                         )
                     }
 
-                    if (!showQueue) {
+                    if (activeTab == 0) {
                         if (lyricLines.isEmpty()) {
                             Box(
                                 modifier = Modifier
@@ -296,14 +347,14 @@ internal fun TvNowPlayingScreen(
                                 Text(
                                     text = "No synced lyrics for this track",
                                     color = Color.White.copy(alpha = 0.48f),
-                                    fontSize = 22.sp,
+                                    fontSize = inactiveLyricSp,
                                 )
                             }
                         } else {
                             LazyColumn(
                                 state = lyricsListState,
-                                contentPadding = PaddingValues(vertical = 28.dp),
-                                verticalArrangement = Arrangement.spacedBy(18.dp),
+                                contentPadding = PaddingValues(vertical = if (compact) 12.dp else 28.dp),
+                                verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 18.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth(),
@@ -313,45 +364,59 @@ internal fun TvNowPlayingScreen(
                                     Text(
                                         text = line.text,
                                         color = if (isActive) Color.White else Color.White.copy(alpha = 0.36f),
-                                        fontSize = if (isActive) 30.sp else 22.sp,
+                                        fontSize = if (isActive) activeLyricSp else inactiveLyricSp,
                                         fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                                        lineHeight = if (isActive) 38.sp else 30.sp,
+                                        lineHeight = if (isActive) activeLyricSp * 1.28f else inactiveLyricSp * 1.32f,
                                     )
                                 }
                             }
                         }
+                    } else if (shownQueue.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            Text(
+                                text = if (activeTab == 2) {
+                                    "No songs added to Up next yet"
+                                } else {
+                                    "Queue is empty"
+                                },
+                                color = Color.White.copy(alpha = 0.48f),
+                                fontSize = inactiveLyricSp,
+                            )
+                        }
                     } else {
                         LazyColumn(
                             state = queueListState,
-                            contentPadding = PaddingValues(vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth(),
                         ) {
-                            itemsIndexed(queueWindows) { index, window ->
-                                val item = window.mediaItem.metadata
-                                if (item != null) {
-                                    TvQueueRow(
-                                        title = item.title,
-                                        artist = item.artists.joinToString(" • ") { it.name },
-                                        artworkUrl = item.thumbnailUrl,
-                                        isCurrent = index == currentMediaItemIndex,
-                                        accent = accent,
-                                        onClick = {
-                                            playerConnection.player.seekToDefaultPosition(index)
-                                            playerConnection.player.prepare()
-                                            playerConnection.player.play()
-                                        },
-                                    )
-                                }
+                            itemsIndexed(shownQueue) { _, (realIndex, item, _) ->
+                                TvQueueRow(
+                                    title = item.title,
+                                    artist = item.artists.joinToString(" • ") { it.name },
+                                    artworkUrl = item.thumbnailUrl,
+                                    isCurrent = realIndex == currentMediaItemIndex,
+                                    accent = accent,
+                                    onClick = {
+                                        playerConnection.player.seekToDefaultPosition(realIndex)
+                                        playerConnection.player.prepare()
+                                        playerConnection.player.play()
+                                    },
+                                )
                             }
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(if (compact) 6.dp else 16.dp))
 
             // D-pad friendly seekbar: Left/Right jumps 10 seconds when focused.
             val safeDuration = durationMs.coerceAtLeast(1L)
@@ -414,12 +479,12 @@ internal fun TvNowPlayingScreen(
                 )
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(if (compact) 6.dp else 14.dp))
 
             // 10-foot transport controls with crisp D-pad focus rings.
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 18.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TvControlButton(
@@ -427,6 +492,8 @@ internal fun TvNowPlayingScreen(
                     contentDescription = "Toggle shuffle",
                     active = shuffleEnabled,
                     accent = accent,
+                    size = ctrlSmallSize,
+                    iconSize = if (compact) 20.dp else 26.dp,
                     onClick = {
                         playerConnection.player.shuffleModeEnabled = !playerConnection.player.shuffleModeEnabled
                     },
@@ -436,8 +503,8 @@ internal fun TvNowPlayingScreen(
                     contentDescription = "Previous track",
                     enabled = canSkipPrevious,
                     accent = accent,
-                    size = 58.dp,
-                    iconSize = 32.dp,
+                    size = ctrlSecondarySize,
+                    iconSize = if (compact) 24.dp else 32.dp,
                     onClick = playerConnection::seekToPrevious,
                 )
                 TvControlButton(
@@ -445,8 +512,8 @@ internal fun TvNowPlayingScreen(
                     contentDescription = if (isPlaying) "Pause" else "Play",
                     accent = accent,
                     primary = true,
-                    size = 72.dp,
-                    iconSize = 38.dp,
+                    size = ctrlPrimarySize,
+                    iconSize = if (compact) 28.dp else 38.dp,
                     modifier = Modifier.focusRequester(playPauseFocusRequester),
                     onClick = { playerConnection.player.togglePlayPause() },
                 )
@@ -455,8 +522,8 @@ internal fun TvNowPlayingScreen(
                     contentDescription = "Next track",
                     enabled = canSkipNext,
                     accent = accent,
-                    size = 58.dp,
-                    iconSize = 32.dp,
+                    size = ctrlSecondarySize,
+                    iconSize = if (compact) 24.dp else 32.dp,
                     onClick = playerConnection::seekToNext,
                 )
                 TvControlButton(
@@ -464,6 +531,8 @@ internal fun TvNowPlayingScreen(
                     contentDescription = "Toggle repeat",
                     active = repeatMode != Player.REPEAT_MODE_OFF,
                     accent = accent,
+                    size = ctrlSmallSize,
+                    iconSize = if (compact) 20.dp else 26.dp,
                     onClick = { playerConnection.player.toggleRepeatMode() },
                 )
                 TvControlButton(
@@ -471,6 +540,8 @@ internal fun TvNowPlayingScreen(
                     contentDescription = if (isLiked) "Unlike" else "Like",
                     active = isLiked,
                     accent = Color(0xFFFF4D5A),
+                    size = ctrlSmallSize,
+                    iconSize = if (compact) 20.dp else 26.dp,
                     onClick = playerConnection::toggleLike,
                 )
                 TvControlButton(
@@ -478,13 +549,17 @@ internal fun TvNowPlayingScreen(
                     contentDescription = if (showQueue) "Show lyrics" else "Show queue",
                     active = showQueue,
                     accent = accent,
-                    onClick = { showQueue = !showQueue },
+                    size = ctrlSmallSize,
+                    iconSize = if (compact) 20.dp else 26.dp,
+                    onClick = { activeTab = (activeTab + 1) % 3 },
                 )
                 TvControlButton(
                     iconRes = R.drawable.all_inclusive,
                     contentDescription = "Toggle infinity mode",
                     active = autoLoadMore,
                     accent = accent,
+                    size = ctrlSmallSize,
+                    iconSize = if (compact) 20.dp else 26.dp,
                     onClick = {
                         val next = !autoLoadMore
                         onAutoLoadMoreChange(next)

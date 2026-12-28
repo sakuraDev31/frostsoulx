@@ -22,11 +22,12 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -85,10 +86,30 @@ fun TvNavigationRail(
             modifier =
                 Modifier
                     .fillMaxHeight()
-                    .padding(horizontal = 16.dp, vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            if (showNowPlayingButton && onOpenNowPlaying != null) {
+                TvNavigationRailItem(
+                    label = "Playing",
+                    iconRes = R.drawable.play,
+                    focusedIconRes = R.drawable.play,
+                    selected = nowPlayingSelected,
+                    modifier =
+                        Modifier.then(
+                            if (contentFocusRequester != null) {
+                                Modifier.focusProperties {
+                                    right = contentFocusRequester
+                                }
+                            } else {
+                                Modifier
+                            },
+                        ),
+                    onClick = onOpenNowPlaying,
+                )
+            }
             items.forEachIndexed { index, screen ->
                 TvNavigationRailItem(
                     label = stringResource(screen.titleId),
@@ -113,26 +134,6 @@ fun TvNavigationRail(
                                 },
                             ),
                     onClick = { onItemClick(screen) },
-                )
-            }
-            if (showNowPlayingButton && onOpenNowPlaying != null) {
-                Spacer(modifier = Modifier.weight(1f))
-                TvNavigationRailItem(
-                    label = "Playing",
-                    iconRes = R.drawable.play,
-                    focusedIconRes = R.drawable.play,
-                    selected = nowPlayingSelected,
-                    modifier =
-                        Modifier.then(
-                            if (contentFocusRequester != null) {
-                                Modifier.focusProperties {
-                                    right = contentFocusRequester
-                                }
-                            } else {
-                                Modifier
-                            },
-                        ),
-                    onClick = onOpenNowPlaying,
                 )
             }
         }
@@ -187,7 +188,7 @@ private fun TvNavigationRailItem(
         modifier =
             modifier
                 .scale(scale)
-                .width(112.dp)
+                .width(96.dp)
                 .springPressFeedback(
                     interactionSource = interactionSource,
                     pressedScale = SpringFeedbackDefaults.CompactPressScale,
@@ -214,12 +215,12 @@ private fun TvNavigationRailItem(
                     indication = null,
                     role = Role.Tab,
                     onClick = onClick,
-                ).padding(horizontal = 12.dp, vertical = 14.dp),
+                ).padding(horizontal = 8.dp, vertical = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Box(
-            modifier = Modifier.size(28.dp),
+            modifier = Modifier.size(24.dp),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -231,7 +232,7 @@ private fun TvNavigationRailItem(
         Text(
             text = label,
             color = contentColor,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelMedium,
             fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

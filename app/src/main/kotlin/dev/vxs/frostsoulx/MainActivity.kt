@@ -1588,7 +1588,8 @@ class MainActivity : ComponentActivity() {
                                             } else {
                                                 contentAreaFocusRequester
                                             },
-                                        showNowPlayingButton = playerConnection?.service?.currentMediaMetadata?.value != null,
+                                        showNowPlayingButton =
+                                            playerConnection?.mediaMetadata?.collectAsStateWithLifecycle()?.value != null,
                                         nowPlayingSelected = playerBottomSheetState.isExpanded,
                                         onOpenNowPlaying = {
                                             playerBottomSheetState.expandSoft()
