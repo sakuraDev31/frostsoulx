@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import dev.vxs.frostsoulx.ui.component.rememberRememberedRowState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.rememberPagerState
@@ -108,20 +109,21 @@ import dev.vxs.frostsoulx.ui.frostsoul.rememberFrostSoulDynamicAccent
 import kotlinx.coroutines.CoroutineScope
 import java.util.Calendar
 
-private val HomeHorizontalPadding = 16.dp
+private val IsTvBuild = dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv"
+private val HomeHorizontalPadding = if (IsTvBuild) 36.dp else 16.dp
 private val ShelfPadding = PaddingValues(horizontal = HomeHorizontalPadding)
-private val ShelfSpacing = 12.dp
-private val HeaderToShelfGap = 10.dp
-private val HomeSectionSpacing = 22.dp
+private val ShelfSpacing = if (IsTvBuild) 18.dp else 12.dp
+private val HeaderToShelfGap = if (IsTvBuild) 14.dp else 10.dp
+private val HomeSectionSpacing = if (IsTvBuild) 30.dp else 22.dp
 private val StandardCardCorner = 16.dp
 private val WideCardCorner = 18.dp
 private val HeroCardCorner = 24.dp
-private val StandardSquareCardWidth = 148.dp
-private val CompactCardWidth = 256.dp
-private val CompactCardHeight = 76.dp
-private val CompactArtworkSize = 54.dp
-private val PlayBadgeSize = 36.dp
-private val PlayBadgeIconSize = 18.dp
+private val StandardSquareCardWidth = if (IsTvBuild) 196.dp else 148.dp
+private val CompactCardWidth = if (IsTvBuild) 316.dp else 256.dp
+private val CompactCardHeight = if (IsTvBuild) 88.dp else 76.dp
+private val CompactArtworkSize = if (IsTvBuild) 64.dp else 54.dp
+private val PlayBadgeSize = if (IsTvBuild) 42.dp else 36.dp
+private val PlayBadgeIconSize = if (IsTvBuild) 21.dp else 18.dp
 
 @Composable
 private fun FrostSoulHomeSection(
@@ -940,6 +942,7 @@ private fun FrostSoulQuickPicksShelf(
 ) {
     val dynamicAccent = rememberFrostSoulDynamicAccent()
     LazyRow(
+        state = rememberRememberedRowState("home_quick_picks"),
         contentPadding = ShelfPadding,
         horizontalArrangement = Arrangement.spacedBy(ShelfSpacing),
     ) {
@@ -988,6 +991,7 @@ private fun FrostSoulKeepListeningShelf(
     val dynamicAccent = rememberFrostSoulDynamicAccent()
 
     LazyRow(
+        state = rememberRememberedRowState("home_keep_listening"),
         contentPadding = ShelfPadding,
         horizontalArrangement = Arrangement.spacedBy(ShelfSpacing),
     ) {
@@ -1161,6 +1165,7 @@ private fun FrostSoulMadeForYouShelf(
     )
 
     LazyRow(
+        state = rememberRememberedRowState("home_top_mixes"),
         contentPadding = ShelfPadding,
         horizontalArrangement = Arrangement.spacedBy(ShelfSpacing),
     ) {
@@ -1168,8 +1173,8 @@ private fun FrostSoulMadeForYouShelf(
             items(offlineMixes, key = { "topmix_${it.id}" }) { mix ->
                 Box(
                     modifier = Modifier
-                        .width(160.dp)
-                        .height(196.dp)
+                        .width(if (IsTvBuild) 212.dp else 160.dp)
+                        .height(if (IsTvBuild) 248.dp else 196.dp)
                         .shadow(
                             elevation = if (isLight) 3.dp else 0.dp,
                             shape = cardShape,
@@ -1231,8 +1236,8 @@ private fun FrostSoulMadeForYouShelf(
             items(defaultMixes, key = { it.title }) { mix ->
                 Box(
                     modifier = Modifier
-                        .width(160.dp)
-                        .height(196.dp)
+                        .width(if (IsTvBuild) 212.dp else 160.dp)
+                        .height(if (IsTvBuild) 248.dp else 196.dp)
                         .shadow(
                             elevation = if (isLight) 3.dp else 0.dp,
                             shape = cardShape,
@@ -1299,6 +1304,7 @@ private fun FrostSoulNewReleasesShelf(
 ) {
     val dynamicAccent = rememberFrostSoulDynamicAccent()
     LazyRow(
+        state = rememberRememberedRowState("home_new_releases"),
         contentPadding = ShelfPadding,
         horizontalArrangement = Arrangement.spacedBy(ShelfSpacing),
     ) {
@@ -1331,6 +1337,7 @@ private fun FrostSoulCommunityPlaylistsShelf(
     val cardShape = RoundedCornerShape(WideCardCorner)
 
     LazyRow(
+        state = rememberRememberedRowState("home_community_playlists"),
         contentPadding = ShelfPadding,
         horizontalArrangement = Arrangement.spacedBy(ShelfSpacing),
     ) {
@@ -1346,8 +1353,8 @@ private fun FrostSoulCommunityPlaylistsShelf(
 
             Box(
                 modifier = Modifier
-                    .width(304.dp)
-                    .height(172.dp)
+                    .width(if (IsTvBuild) 376.dp else 304.dp)
+                    .height(if (IsTvBuild) 212.dp else 172.dp)
                     .shadow(
                         elevation = if (isLight) 3.dp else 0.dp,
                         shape = cardShape,
@@ -1451,6 +1458,7 @@ private fun FrostSoulSimilarArtistsShelf(
     navController: NavController,
 ) {
     LazyRow(
+        state = rememberRememberedRowState("home_artists"),
         contentPadding = ShelfPadding,
         horizontalArrangement = Arrangement.spacedBy(ShelfSpacing),
     ) {
@@ -1458,12 +1466,12 @@ private fun FrostSoulSimilarArtistsShelf(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .width(92.dp)
+                    .width(if (IsTvBuild) 124.dp else 92.dp)
                     .clickable { navController.navigate("artist/${artist.id}") },
             ) {
                 Box(
                     modifier = Modifier
-                        .size(84.dp)
+                        .size(if (IsTvBuild) 112.dp else 84.dp)
                         .clip(CircleShape)
                         .background(FrostSoulTheme.colors.surfaceRaised)
                         .border(1.dp, FrostSoulTheme.colors.outline.copy(alpha = 0.20f), CircleShape),
@@ -1518,6 +1526,7 @@ private fun FrostSoulForgottenFavoritesShelf(
     val dynamicAccent = rememberFrostSoulDynamicAccent()
 
     LazyRow(
+        state = rememberRememberedRowState("home_forgotten"),
         contentPadding = ShelfPadding,
         horizontalArrangement = Arrangement.spacedBy(ShelfSpacing),
     ) {
@@ -1638,6 +1647,7 @@ private fun FrostSoulTrendingSongsShelf(
 ) {
     val dynamicAccent = rememberFrostSoulDynamicAccent()
     LazyRow(
+        state = rememberRememberedRowState("home_trending"),
         contentPadding = ShelfPadding,
         horizontalArrangement = Arrangement.spacedBy(ShelfSpacing),
     ) {

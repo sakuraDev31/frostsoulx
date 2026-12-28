@@ -99,6 +99,8 @@ fun OnlineSearchScreen(
             state = lazyListState,
             contentPadding =
                 PaddingValues(
+                    start = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 0.dp,
+                    end = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 0.dp,
                     top = 12.dp,
                     bottom =
                         WindowInsets.systemBars
@@ -540,8 +542,8 @@ fun SuggestionItem(
     }
 }
 
-private val SearchContentMaxWidth = 720.dp
-private val SearchHorizontalPadding = 16.dp
+private val SearchContentMaxWidth = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 1200.dp else 720.dp
+private val SearchHorizontalPadding = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 24.dp else 16.dp
 private val SearchRowMinHeight = 56.dp
 private val SearchRowSpacing = 2.dp
 private val SearchGroupOuterCorner = 16.dp

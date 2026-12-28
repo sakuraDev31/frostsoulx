@@ -18,28 +18,30 @@ object SettingsDimensions {
     val GroupCardCornerRadius = 18.dp
     val BannerCardCornerRadius = 18.dp
 
-    val ScreenHorizontalPadding = 16.dp
-    val ScreenBottomPadding = 32.dp
-    val SectionSpacing = 22.dp
-    val SegmentedGroupHorizontalPadding = 16.dp
-    val SegmentedItemGap = 2.dp
-    val RowVerticalPadding = 12.dp
-    val RowHorizontalPadding = 16.dp
+    private val isTv = dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv"
 
-    val RowIconSize = 36.dp
-    val RowIconInnerSize = 19.dp
-    val BannerIconSize = 44.dp
-    val BannerIconInnerSize = 22.dp
-    val ChevronSize = 18.dp
+    val ScreenHorizontalPadding = if (isTv) 36.dp else 16.dp
+    val ScreenBottomPadding = if (isTv) 48.dp else 32.dp
+    val SectionSpacing = if (isTv) 26.dp else 22.dp
+    val SegmentedGroupHorizontalPadding = if (isTv) 36.dp else 16.dp
+    val SegmentedItemGap = if (isTv) 4.dp else 2.dp
+    val RowVerticalPadding = if (isTv) 16.dp else 12.dp
+    val RowHorizontalPadding = if (isTv) 22.dp else 16.dp
 
-    val ProfileCardAvatarSize = 56.dp
-    val ProfileCardAvatarIconSize = 28.dp
+    val RowIconSize = if (isTv) 42.dp else 36.dp
+    val RowIconInnerSize = if (isTv) 22.dp else 19.dp
+    val BannerIconSize = if (isTv) 50.dp else 44.dp
+    val BannerIconInnerSize = if (isTv) 26.dp else 22.dp
+    val ChevronSize = if (isTv) 22.dp else 18.dp
+
+    val ProfileCardAvatarSize = if (isTv) 68.dp else 56.dp
+    val ProfileCardAvatarIconSize = if (isTv) 34.dp else 28.dp
 
     val DividerThickness = 0.5.dp
-    val DividerStartIndent = 60.dp
+    val DividerStartIndent = if (isTv) 76.dp else 60.dp
 
-    val SectionHeaderBottomPadding = 8.dp
-    val SectionHeaderHorizontalPadding = 20.dp
+    val SectionHeaderBottomPadding = if (isTv) 10.dp else 8.dp
+    val SectionHeaderHorizontalPadding = if (isTv) 40.dp else 20.dp
 }
 
 object SettingsAnimations {

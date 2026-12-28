@@ -90,7 +90,9 @@ fun HomeScreen(
     // on a real Home-route re-entry; otherwise the shared header can expand over a
     // previously scrolled list and make the top chips appear to have vanished.
     LaunchedEffect(backStackEntry?.destination?.route) {
-        if (backStackEntry?.destination?.route == Screens.Home.route) {
+        if (dev.vxs.frostsoulx.BuildConfig.DEVICE != "tv" &&
+            backStackEntry?.destination?.route == Screens.Home.route
+        ) {
             lazyListState.scrollToItem(0)
         }
     }

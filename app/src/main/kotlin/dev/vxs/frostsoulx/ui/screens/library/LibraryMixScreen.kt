@@ -40,7 +40,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -97,6 +96,9 @@ import dev.vxs.frostsoulx.spotify.SpotifyLibraryViewModel
 import dev.vxs.frostsoulx.spotify.SpotifyMapper
 import dev.vxs.frostsoulx.spotify.models.SpotifyPlaylist
 import dev.vxs.frostsoulx.ui.component.ExpressivePullToRefreshBox
+import dev.vxs.frostsoulx.ui.component.IsTvBuild
+import dev.vxs.frostsoulx.ui.component.TvOverscanHorizontalPadding
+import dev.vxs.frostsoulx.ui.component.rememberRememberedRowState
 import dev.vxs.frostsoulx.utils.rememberPreference
 import dev.vxs.frostsoulx.viewmodels.LibraryMixViewModel
 import dev.vxs.frostsoulx.viewmodels.LibraryTopMixEmptyReason
@@ -191,8 +193,8 @@ fun LibraryMixScreen(
             indicatorOffset = LibraryPullToRefreshIndicatorOffset,
         ) {
             LazyColumn(
-                state = rememberLazyListState(),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
+                state = rememberRememberedRowState("library_mix_vertical"),
+                verticalArrangement = Arrangement.spacedBy(if (IsTvBuild) 28.dp else 20.dp),
                 contentPadding =
                     PaddingValues(
                         top = LibraryHeaderContentPadding,
@@ -236,7 +238,7 @@ fun LibraryMixScreen(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
+                                .padding(horizontal = if (IsTvBuild) TvOverscanHorizontalPadding else 16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Row(
@@ -329,8 +331,9 @@ fun LibraryMixScreen(
                                 accentColor = dynamicAccent,
                             )
                             LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                state = rememberRememberedRowState("library_row_1"),
+                                contentPadding = PaddingValues(horizontal = if (IsTvBuild) TvOverscanHorizontalPadding else 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(if (IsTvBuild) 18.dp else 12.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 items(
@@ -411,7 +414,7 @@ fun LibraryMixScreen(
                     item(key = "support_archive_tune", contentType = "support_ad") {
                         SupportArchiveTuneSection(
                             onMessage = showMessage,
-                            modifier = Modifier.padding(horizontal = 16.dp),
+                            modifier = Modifier.padding(horizontal = if (IsTvBuild) TvOverscanHorizontalPadding else 16.dp),
                         )
                     }
                 }
@@ -450,8 +453,9 @@ fun LibraryMixScreen(
                             )
 
                             LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                state = rememberRememberedRowState("library_row_2"),
+                                contentPadding = PaddingValues(horizontal = if (IsTvBuild) TvOverscanHorizontalPadding else 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(if (IsTvBuild) 18.dp else 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
@@ -635,8 +639,9 @@ fun LibraryMixScreen(
                                 onActionClick = { onTabSelected(LibraryFilter.ARTISTS) },
                             )
                             LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                state = rememberRememberedRowState("library_row_3"),
+                                contentPadding = PaddingValues(horizontal = if (IsTvBuild) TvOverscanHorizontalPadding else 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(if (IsTvBuild) 20.dp else 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
@@ -933,8 +938,9 @@ private fun TopMixesForYouSection(
                         showRefresh = true,
                     )
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        state = rememberRememberedRowState("library_row_4"),
+                        contentPadding = PaddingValues(horizontal = if (IsTvBuild) TvOverscanHorizontalPadding else 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (IsTvBuild) 18.dp else 12.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         items(
@@ -971,7 +977,7 @@ private fun TopMixesMessageSection(
         Text(
             text = message,
             style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(horizontal = 16.dp),
+            modifier = Modifier.padding(horizontal = if (IsTvBuild) TvOverscanHorizontalPadding else 16.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -997,7 +1003,7 @@ private fun TopMixesEmptySection(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = if (IsTvBuild) TvOverscanHorizontalPadding else 16.dp)
                     .clip(emptyShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerLow, emptyShape)
                     .border(
@@ -1245,7 +1251,7 @@ private fun MostPlayedAlbumSpotlightCard(
     val trackCountText = pluralStringResource(R.plurals.n_song, album.trackCount, album.trackCount)
     val spotlightShape = RoundedCornerShape(24.dp)
     Box(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp)
+        modifier = modifier.fillMaxWidth().padding(horizontal = if (IsTvBuild) TvOverscanHorizontalPadding else 16.dp)
             .clip(spotlightShape)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f), spotlightShape)
             .clickable(onClick = onOpenAlbum),

@@ -310,7 +310,13 @@ fun OnlineSearchResult(
             contentPadding =
                 LocalPlayerAwareWindowInsets.current
                     .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
-                    .add(WindowInsets(top = 8.dp))
+                    .add(
+                        WindowInsets(
+                            left = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 24.dp else 0.dp,
+                            right = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 24.dp else 0.dp,
+                            top = 8.dp,
+                        ),
+                    )
                     .asPaddingValues(),
             modifier = Modifier.weight(1f),
         ) {
