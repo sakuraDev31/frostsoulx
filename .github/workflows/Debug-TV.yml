@@ -1,0 +1,115 @@
+name: Build TV Debug APKs
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - frostsoulx-tv
+
+permissions:
+  contents: write
+  actions: write
+
+env:
+  GRADLE_OPTS: >-
+    -Dorg.gradle.jvmargs="-Xmx6g -XX:+UseG1GC -XX:MaxMetaspaceSize=512m"
+    -Dorg.gradle.daemon=false
+    -Dorg.gradle.parallel=true
+    -Dorg.gradle.configureondemand=true
+    -Dorg.gradle.caching=true
+
+jobs:
+  build_tv_debug_arm64:
+    name: Build TV Debug APK (arm64)
+    if: github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Set Up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-cleanup: on-success
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build TV arm64 Debug APK
+        run: ./gradlew assembleGmsTvArm64Debug --no-daemon --build-cache
+        env:
+          PULL_REQUEST: 'false'
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
+          API_BEARER_TOKEN: ${{ secrets.API_BEARER_TOKEN }}
+          TOGETHER_BEARER_TOKEN: ${{ secrets.TOGETHER_BEARER_TOKEN }}
+          CANVAS_BEARER_TOKEN: ${{ secrets.CANVAS_BEARER_TOKEN }}
+          EXTRACTOR_BEARER: ${{ secrets.EXTRACTOR_BEARER }}
+
+      - name: Upload TV arm64 Debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: FrostSoulX-TV-arm64-debug
+          path: |
+            app/build/outputs/apk/gmsTvArm64/debug/*.apk
+            app/build/outputs/apk/gms/tv/arm64/debug/*.apk
+            app/build/outputs/apk/tv/arm64/debug/*.apk
+            app/build/outputs/apk/tvArm64/debug/*.apk
+          if-no-files-found: warn
+
+  build_tv_debug_universal:
+    name: Build TV Debug APK (universal)
+    if: github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Set Up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-cleanup: on-success
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build TV Universal Debug APK
+        run: ./gradlew assembleGmsTvUniversalDebug --no-daemon --build-cache
+        env:
+          PULL_REQUEST: 'false'
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
+          API_BEARER_TOKEN: ${{ secrets.API_BEARER_TOKEN }}
+          TOGETHER_BEARER_TOKEN: ${{ secrets.TOGETHER_BEARER_TOKEN }}
+          CANVAS_BEARER_TOKEN: ${{ secrets.CANVAS_BEARER_TOKEN }}
+          EXTRACTOR_BEARER: ${{ secrets.EXTRACTOR_BEARER }}
+
+      - name: Upload TV universal Debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: FrostSoulX-TV-universal-debug
+          path: |
+            app/build/outputs/apk/gmsTvUniversal/debug/*.apk
+            app/build/outputs/apk/gms/tv/universal/debug/*.apk
+            app/build/outputs/apk/tv/universal/debug/*.apk
+            app/build/outputs/apk/tvUniversal/debug/*.apk
+          if-no-files-found: warn

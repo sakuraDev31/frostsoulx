@@ -143,6 +143,7 @@ android {
         }
         create("tv") {
             dimension = "device"
+            applicationIdSuffix = ".tv"
             buildConfigField("String", "DEVICE", "\"tv\"")
         }
         create("universal") {

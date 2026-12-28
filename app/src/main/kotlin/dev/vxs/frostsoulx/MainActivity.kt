@@ -283,7 +283,10 @@ import dev.vxs.frostsoulx.ui.component.rememberBottomSheetState
 import dev.vxs.frostsoulx.ui.component.shimmer.ShimmerTheme
 import dev.vxs.frostsoulx.ui.frostsoul.rememberFrostSoulDynamicAccent
 import dev.vxs.frostsoulx.ui.menu.YouTubeSongMenu
+import android.view.KeyEvent
+import dev.vxs.frostsoulx.extensions.togglePlayPause
 import dev.vxs.frostsoulx.ui.player.BottomSheetPlayer
+import dev.vxs.frostsoulx.ui.player.tv.TvNowPlayingScreen
 import dev.vxs.frostsoulx.ui.screens.LOGIN_URL_ARGUMENT
 import dev.vxs.frostsoulx.ui.screens.Screens
 import dev.vxs.frostsoulx.ui.screens.buildLoginRoute
@@ -613,6 +616,61 @@ class MainActivity : ComponentActivity() {
             stopService(Intent(this, MusicService::class.java))
             playerConnection = null
         }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val connection = playerConnection
+        if (event.action == KeyEvent.ACTION_DOWN && connection != null) {
+            val handled =
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                        if (event.repeatCount == 0) connection.player.togglePlayPause()
+                        true
+                    }
+
+                    KeyEvent.KEYCODE_MEDIA_PLAY -> {
+                        if (event.repeatCount == 0) connection.player.play()
+                        true
+                    }
+
+                    KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                        if (event.repeatCount == 0) connection.player.pause()
+                        true
+                    }
+
+                    KeyEvent.KEYCODE_MEDIA_STOP -> {
+                        if (event.repeatCount == 0) connection.player.stop()
+                        true
+                    }
+
+                    KeyEvent.KEYCODE_MEDIA_NEXT -> {
+                        if (event.repeatCount == 0) connection.seekToNext()
+                        true
+                    }
+
+                    KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
+                        if (event.repeatCount == 0) connection.seekToPrevious()
+                        true
+                    }
+
+                    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                        val duration = connection.player.duration
+                        if (duration > 0L) {
+                            connection.player.seekTo((connection.player.currentPosition + 10_000L).coerceAtMost(duration))
+                        }
+                        true
+                    }
+
+                    KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                        connection.player.seekTo((connection.player.currentPosition - 10_000L).coerceAtLeast(0L))
+                        true
+                    }
+
+                    else -> false
+                }
+            if (handled) return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -1530,6 +1588,11 @@ class MainActivity : ComponentActivity() {
                                             } else {
                                                 contentAreaFocusRequester
                                             },
+                                        showNowPlayingButton = playerConnection?.service?.currentMediaMetadata?.value != null,
+                                        nowPlayingSelected = playerBottomSheetState.isExpanded,
+                                        onOpenNowPlaying = {
+                                            playerBottomSheetState.expandSoft()
+                                        },
                                         onItemClick = { screen ->
                                             val wasPlayerActive = playerBottomSheetState.isExpanded
                                             if (wasPlayerActive) {
@@ -2192,6 +2255,19 @@ class MainActivity : ComponentActivity() {
             onMiniPlayerPeekChanged = {},
             modifier = Modifier.zIndex(1f),
         )
+        AnimatedVisibility(
+            visible = isTvDevice && playerBottomSheetState.isExpanded && playerConnection != null,
+            enter = fadeIn(tween(durationMillis = if (disableAnimations) 0 else 200)),
+            exit = fadeOut(tween(durationMillis = if (disableAnimations) 0 else 160)),
+            modifier = Modifier.fillMaxSize().zIndex(30f),
+        ) {
+            playerConnection?.let { connection ->
+                TvNowPlayingScreen(
+                    playerConnection = connection,
+                    onDismiss = { playerBottomSheetState.collapseSoft() },
+                )
+            }
+        }
 
                                         val homeOverflowFabBottomPadding =
                                             (bottomInset + floatingBarsBottomPadding +
@@ -3208,6 +3284,7 @@ private fun OnlineSearchSortMenu(
 }
 
 private fun Context.isTvDevice(): Boolean {
+    if (BuildConfig.DEVICE == "tv") return true
     val isTelevisionUiMode =
         (resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) ==
             Configuration.UI_MODE_TYPE_TELEVISION
