@@ -2093,6 +2093,7 @@ class MainActivity : ComponentActivity() {
                                                     .let { with(this@BoxWithConstraints) { it.align(Alignment.TopCenter) } },
                                             focusRequester = searchBarFocusRequester,
                                             leftFocusRequester = tvRailFocusRequester,
+                                            downFocusRequester = contentAreaFocusRequester,
                                             colors =
                                                 if (pureBlack && active) {
                                                     SearchBarDefaults.colors(

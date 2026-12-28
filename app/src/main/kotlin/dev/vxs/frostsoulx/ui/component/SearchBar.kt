@@ -60,6 +60,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -69,11 +70,14 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -115,9 +119,11 @@ fun TopSearch(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     focusRequester: FocusRequester = remember { FocusRequester() },
     leftFocusRequester: FocusRequester? = null,
+    downFocusRequester: FocusRequester? = null,
     onCloseFinished: () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val suggestionsFocusRequester = remember { FocusRequester() }
     val animationProgress: Float by animateFloatAsState(
         targetValue = if (active) 1f else 0f,
         animationSpec =
@@ -255,6 +261,7 @@ fun TopSearch(
                     interactionSource = interactionSource,
                     focusRequester = focusRequester,
                     leftFocusRequester = leftFocusRequester,
+                    downFocusRequester = if (active) suggestionsFocusRequester else downFocusRequester,
                 )
 
                 val contentAlpha =
@@ -267,6 +274,7 @@ fun TopSearch(
                 if (animationProgress > 0.001f && contentAlpha > 0f) {
                     Column(
                         Modifier
+                            .focusRequester(suggestionsFocusRequester)
                             .alpha(contentAlpha)
                             .graphicsLayer {
                                 translationY = (1f - contentAlpha) * -12.dp.toPx()
@@ -302,9 +310,11 @@ private fun SearchBarInputField(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     focusRequester: FocusRequester = remember { FocusRequester() },
     leftFocusRequester: FocusRequester? = null,
+    downFocusRequester: FocusRequester? = null,
 ) {
     val coercedQuery = remember(query) { query.coerceTextRanges() }
     val focused = interactionSource.collectIsFocusedAsState().value
+    val focusManager = LocalFocusManager.current
     val textColor =
         LocalTextStyle.current.color.takeOrElse {
             if (focused) colors.focusedTextColor else colors.unfocusedTextColor
@@ -330,9 +340,10 @@ private fun SearchBarInputField(
                     .weight(1f)
                     .focusRequester(focusRequester)
                     .then(
-                        if (leftFocusRequester != null) {
+                        if (leftFocusRequester != null || downFocusRequester != null) {
                             Modifier.focusProperties {
-                                left = leftFocusRequester
+                                if (leftFocusRequester != null) left = leftFocusRequester
+                                if (downFocusRequester != null) down = downFocusRequester
                             }
                         } else {
                             Modifier
@@ -350,12 +361,27 @@ private fun SearchBarInputField(
                         if (active) {
                             stateDescription = "Suggestions available"
                         }
-                    }.onKeyEvent {
-                        if (it.key == Key.Enter) {
-                            onSearch(coercedQuery.text)
-                            return@onKeyEvent true
+                    }.onKeyEvent { event ->
+                        when (event.key) {
+                            Key.Enter -> {
+                                if (event.type == KeyEventType.KeyDown) {
+                                    onSearch(coercedQuery.text)
+                                }
+                                true
+                            }
+                            Key.DirectionDown -> {
+                                if (event.type == KeyEventType.KeyDown) {
+                                    val moved = downFocusRequester?.let { target ->
+                                        runCatching { target.requestFocus() }.isSuccess
+                                    } ?: false
+                                    if (!moved) {
+                                        focusManager.moveFocus(FocusDirection.Down)
+                                    }
+                                }
+                                true
+                            }
+                            else -> false
                         }
-                        false
                     },
             enabled = enabled,
             singleLine = true,
