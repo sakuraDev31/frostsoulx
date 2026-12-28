@@ -83,6 +83,7 @@ import dev.vxs.frostsoulx.constants.PlayerCustomBlurKey
 import dev.vxs.frostsoulx.constants.PlayerCustomBrightnessKey
 import dev.vxs.frostsoulx.constants.PlayerCustomContrastKey
 import dev.vxs.frostsoulx.constants.PlayerCustomImageUriKey
+import dev.vxs.frostsoulx.ui.utils.safeLaunch
 import dev.vxs.frostsoulx.utils.rememberPreference
 import kotlin.math.roundToInt
 
@@ -163,7 +164,7 @@ fun CustomizeBackground(navController: NavController) {
                 blur = blur.coerceIn(BLUR_RANGE),
                 contrast = contrast.coerceIn(TONE_RANGE),
                 brightness = brightness.coerceIn(TONE_RANGE),
-                onChooseImage = { launcher.launch(arrayOf("image/*")) },
+                onChooseImage = { launcher.safeLaunch(arrayOf("image/*"), context) },
                 onRemoveImage = {
                     val permissionReleased = releaseBackgroundImagePermission(context, imageUri)
                     onImageUriChange("")

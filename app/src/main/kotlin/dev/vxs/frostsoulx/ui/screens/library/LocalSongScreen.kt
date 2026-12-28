@@ -114,6 +114,7 @@ import dev.vxs.frostsoulx.ui.component.LocalMenuState
 import dev.vxs.frostsoulx.ui.component.SongListItem
 import dev.vxs.frostsoulx.ui.component.SortHeader
 import dev.vxs.frostsoulx.ui.menu.SongMenu
+import dev.vxs.frostsoulx.ui.utils.safeLaunch
 import dev.vxs.frostsoulx.utils.rememberPreference
 import dev.vxs.frostsoulx.viewmodels.LocalSongsScanState
 import dev.vxs.frostsoulx.viewmodels.LocalSongsViewModel
@@ -296,10 +297,10 @@ fun LocalSongScreen(
             onMinimumDurationSecondsChange = onMinimumDurationSecondsChange,
             includedFolders = includedFolders,
             onIncludedFoldersChange = onIncludedFoldersChange,
-            onAddIncludedFolder = { includedFolderPickerLauncher.launch(null) },
+            onAddIncludedFolder = { includedFolderPickerLauncher.safeLaunch(null, context) },
             excludedFolders = excludedFolders,
             onExcludedFoldersChange = onExcludedFoldersChange,
-            onAddExcludedFolder = { excludedFolderPickerLauncher.launch(null) },
+            onAddExcludedFolder = { excludedFolderPickerLauncher.safeLaunch(null, context) },
             sheetState = scanSheetState,
             onDismiss = { showScanSheet = false },
             onPrimaryAction = {

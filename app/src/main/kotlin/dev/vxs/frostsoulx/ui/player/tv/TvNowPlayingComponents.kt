@@ -7,11 +7,8 @@
 
 package dev.vxs.frostsoulx.ui.player.tv
 
-import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
-import android.view.KeyEvent.KEYCODE_ENTER
-import android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -57,11 +54,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-
-internal fun Key.isTvSelectKey(): Boolean =
-    this == Key(KEYCODE_DPAD_CENTER.toLong()) ||
-        this == Key(KEYCODE_ENTER.toLong()) ||
-        this == Key(KEYCODE_NUMPAD_ENTER.toLong())
 
 internal fun formatTvClock(durationMs: Long): String {
     val totalSeconds = (durationMs.coerceAtLeast(0L) / 1_000L).toInt()
@@ -124,14 +116,6 @@ internal fun TvIconCircleButton(
                 color = borderColor,
                 shape = CircleShape,
             )
-            .onKeyEvent { event ->
-                if (enabled && event.type == KeyEventType.KeyDown && event.key.isTvSelectKey()) {
-                    onClick()
-                    true
-                } else {
-                    false
-                }
-            }
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
@@ -211,14 +195,6 @@ internal fun TvGlassPillButton(
                 color = borderColor,
                 shape = shape,
             )
-            .onKeyEvent { event ->
-                if (enabled && event.type == KeyEventType.KeyDown && event.key.isTvSelectKey()) {
-                    onClick()
-                    true
-                } else {
-                    false
-                }
-            }
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
@@ -293,14 +269,6 @@ internal fun TvGlassActionCard(
                 color = borderColor,
                 shape = shape,
             )
-            .onKeyEvent { event ->
-                if (enabled && event.type == KeyEventType.KeyDown && event.key.isTvSelectKey()) {
-                    onClick()
-                    true
-                } else {
-                    false
-                }
-            }
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
@@ -415,18 +383,15 @@ internal fun TvDpadSliderRow(
             modifier = Modifier
                 .weight(1f)
                 .onKeyEvent { event ->
-                    if (!enabled || event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                    when (event.key) {
-                        Key(KEYCODE_DPAD_LEFT.toLong()) -> {
-                            onValueChange((value - step).coerceIn(valueRange.start, valueRange.endInclusive))
-                            true
-                        }
-                        Key(KEYCODE_DPAD_RIGHT.toLong()) -> {
-                            onValueChange((value + step).coerceIn(valueRange.start, valueRange.endInclusive))
-                            true
-                        }
-                        else -> false
+                    if (!enabled) return@onKeyEvent false
+                    val isLeft = event.key == Key(KEYCODE_DPAD_LEFT.toLong())
+                    val isRight = event.key == Key(KEYCODE_DPAD_RIGHT.toLong())
+                    if (!isLeft && !isRight) return@onKeyEvent false
+                    if (event.type == KeyEventType.KeyDown) {
+                        val delta = if (isLeft) -step else step
+                        onValueChange((value + delta).coerceIn(valueRange.start, valueRange.endInclusive))
                     }
+                    true
                 },
         )
         Spacer(Modifier.width(2.dp))

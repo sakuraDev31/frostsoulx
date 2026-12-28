@@ -7,9 +7,6 @@
 
 package dev.vxs.frostsoulx.ui.component
 
-import android.view.KeyEvent.KEYCODE_DPAD_CENTER
-import android.view.KeyEvent.KEYCODE_ENTER
-import android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -45,11 +42,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -67,6 +59,7 @@ fun TvNavigationRail(
     selectedItemRoute: String?,
     modifier: Modifier = Modifier,
     firstItemFocusRequester: FocusRequester? = null,
+    nowPlayingFocusRequester: FocusRequester? = null,
     contentFocusRequester: FocusRequester? = null,
     showNowPlayingButton: Boolean = false,
     nowPlayingSelected: Boolean = false,
@@ -98,15 +91,22 @@ fun TvNavigationRail(
                     focusedIconRes = R.drawable.play,
                     selected = nowPlayingSelected,
                     modifier =
-                        Modifier.then(
-                            if (contentFocusRequester != null) {
-                                Modifier.focusProperties {
-                                    right = contentFocusRequester
-                                }
-                            } else {
-                                Modifier
-                            },
-                        ),
+                        Modifier
+                            .then(
+                                if (nowPlayingFocusRequester != null) {
+                                    Modifier.focusRequester(nowPlayingFocusRequester)
+                                } else {
+                                    Modifier
+                                },
+                            ).then(
+                                if (contentFocusRequester != null) {
+                                    Modifier.focusProperties {
+                                        right = contentFocusRequester
+                                    }
+                                } else {
+                                    Modifier
+                                },
+                            ),
                     onClick = onOpenNowPlaying,
                 )
             }
@@ -195,22 +195,7 @@ private fun TvNavigationRailItem(
                 ).clip(itemShape)
                 .background(containerColor, itemShape)
                 .border(width = if (focused) 2.dp else 0.dp, color = borderColor, shape = itemShape)
-                .onKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                    when (event.key) {
-                        Key(KEYCODE_DPAD_CENTER.toLong()),
-                        Key(KEYCODE_ENTER.toLong()),
-                        Key(KEYCODE_NUMPAD_ENTER.toLong()),
-                        -> {
-                            onClick()
-                            true
-                        }
-
-                        else -> {
-                            false
-                        }
-                    }
-                }.clickable(
+                .clickable(
                     interactionSource = interactionSource,
                     indication = null,
                     role = Role.Tab,

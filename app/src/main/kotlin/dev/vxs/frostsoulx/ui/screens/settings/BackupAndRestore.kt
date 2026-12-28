@@ -114,6 +114,7 @@ import dev.vxs.frostsoulx.ui.component.SwitchPreference
 import dev.vxs.frostsoulx.ui.menu.AddToPlaylistDialogOnline
 import dev.vxs.frostsoulx.ui.menu.LoadingScreen
 import dev.vxs.frostsoulx.ui.utils.backToMain
+import dev.vxs.frostsoulx.ui.utils.safeLaunch
 import dev.vxs.frostsoulx.utils.rememberPreference
 import dev.vxs.frostsoulx.utils.resetAuthWebViewSession
 import dev.vxs.frostsoulx.viewmodels.BackupCategory
@@ -283,7 +284,7 @@ fun BackupAndRestore(
                 enabled = scheduledBackupState !is ScheduledBackupScreenState.Loading,
                 onEnabledChanged = viewModel::onScheduledBackupEnabledChanged,
                 onFrequencySelected = viewModel::onScheduledBackupFrequencySelected,
-                onDirectoryClick = { backupDirectoryLauncher.launch(null) },
+                onDirectoryClick = { backupDirectoryLauncher.safeLaunch(null, context) },
                 onOverwriteChanged = viewModel::onScheduledBackupOverwriteChanged,
             )
 
@@ -302,7 +303,7 @@ fun BackupAndRestore(
                         title = { Text(stringResource(R.string.action_restore)) },
                         description = stringResource(R.string.restore_select_backup),
                         icon = { Icon(painterResource(R.drawable.restore), null) },
-                        onClick = { restoreLauncher.launch(arrayOf("application/octet-stream", "application/zip")) },
+                        onClick = { restoreLauncher.safeLaunch(arrayOf("application/octet-stream", "application/zip"), context) },
                     )
                 }
 
@@ -311,7 +312,7 @@ fun BackupAndRestore(
                         title = { Text(stringResource(R.string.import_online)) },
                         description = stringResource(R.string.import_m3u_format),
                         icon = { Icon(painterResource(R.drawable.playlist_import), null) },
-                        onClick = { importM3uLauncherOnline.launch(arrayOf("audio/*")) },
+                        onClick = { importM3uLauncherOnline.safeLaunch(arrayOf("audio/*"), context) },
                     )
                 }
 
@@ -320,7 +321,7 @@ fun BackupAndRestore(
                         title = { Text(stringResource(R.string.import_csv)) },
                         description = stringResource(R.string.import_csv_format),
                         icon = { Icon(painterResource(R.drawable.playlist_add), null) },
-                        onClick = { importPlaylistFromCsv.launch(CSV_MIME_TYPES) },
+                        onClick = { importPlaylistFromCsv.safeLaunch(CSV_MIME_TYPES, context) },
                     )
                 }
             }
@@ -357,8 +358,9 @@ fun BackupAndRestore(
                 pendingBackupCategories = categories
                 showBackupOptionsDialog = false
                 val formatter = DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
-                backupLauncher.launch(
+                backupLauncher.safeLaunch(
                     "${context.getString(R.string.app_name)}_${LocalDateTime.now().format(formatter)}.backup",
+                    context,
                 )
             },
             onDismiss = { showBackupOptionsDialog = false },

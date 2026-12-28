@@ -16,7 +16,10 @@ import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -83,11 +86,27 @@ fun LoginScreen(
         }
     }
 
-    AndroidView(
+    androidx.compose.foundation.layout.Column(
         modifier =
             Modifier
                 .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
                 .fillMaxSize(),
+    ) {
+        if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") {
+            androidx.compose.material3.Surface(
+                color = androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                androidx.compose.material3.Text(
+                    text = "TV Sign-In Tip: Use a mouse/phone remote app (Google TV) to sign in below, or restore a backup from FrostSoulX mobile. (QR/device-code OAuth requires a YouTube TV OAuth client ID.)",
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSecondaryContainer,
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp),
+                )
+            }
+        }
+        AndroidView(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
         factory = { context ->
             WebView(context).apply {
                 val cookieManager = CookieManager.getInstance()
@@ -147,7 +166,8 @@ fun LoginScreen(
                 }
             }
         },
-    )
+        )
+    }
 
     TopAppBar(
         title = { Text(stringResource(R.string.login)) },

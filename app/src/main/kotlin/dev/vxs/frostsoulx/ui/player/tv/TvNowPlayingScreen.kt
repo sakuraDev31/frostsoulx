@@ -18,6 +18,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -62,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -264,12 +266,41 @@ internal fun TvNowPlayingScreen(
     }
 
     val playPauseFocusRequester = remember { FocusRequester() }
+    val spatialPillFocusRequester = remember { FocusRequester() }
+    val sleepPillFocusRequester = remember { FocusRequester() }
+    val offsetPillFocusRequester = remember { FocusRequester() }
+    val translatePillFocusRequester = remember { FocusRequester() }
+    val morePillFocusRequester = remember { FocusRequester() }
+    var lastOverlayPage by remember { mutableStateOf(TvPlayerOverlayPage.NONE) }
+    var previousOverlay by remember { mutableStateOf(TvPlayerOverlayPage.NONE) }
     val lyricsListState = rememberLazyListState()
     val queueListState = rememberLazyListState()
 
     LaunchedEffect(Unit) {
         delay(80L)
         runCatching { playPauseFocusRequester.requestFocus() }
+    }
+
+    LaunchedEffect(activeOverlay) {
+        if (previousOverlay != TvPlayerOverlayPage.NONE && activeOverlay == TvPlayerOverlayPage.NONE) {
+            delay(60L)
+            val target = when (lastOverlayPage) {
+                TvPlayerOverlayPage.SPATIAL -> spatialPillFocusRequester
+                TvPlayerOverlayPage.SLEEP_TIMER -> sleepPillFocusRequester
+                TvPlayerOverlayPage.LYRICS_OFFSET -> offsetPillFocusRequester
+                TvPlayerOverlayPage.TRANSLATE -> translatePillFocusRequester
+                TvPlayerOverlayPage.MORE_OPTIONS -> morePillFocusRequester
+                TvPlayerOverlayPage.NONE -> playPauseFocusRequester
+            }
+            val restored = runCatching { target.requestFocus() }.isSuccess
+            if (!restored) {
+                runCatching { playPauseFocusRequester.requestFocus() }
+            }
+        }
+        if (activeOverlay != TvPlayerOverlayPage.NONE && previousOverlay == TvPlayerOverlayPage.NONE) {
+            lastOverlayPage = activeOverlay
+        }
+        previousOverlay = activeOverlay
     }
 
     LaunchedEffect(playerConnection, mediaMetadata?.id, isPlaying) {
@@ -347,6 +378,7 @@ internal fun TvNowPlayingScreen(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
+            .focusGroup()
             .background(baseTint),
     ) {
         val compact = maxHeight < 520.dp
@@ -382,6 +414,7 @@ internal fun TvNowPlayingScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .focusProperties { canFocus = activeOverlay == TvPlayerOverlayPage.NONE }
                 .padding(horizontal = hPad, vertical = vPad),
         ) {
             // Main 2-column content area
@@ -904,24 +937,17 @@ internal fun TvNowPlayingScreen(
                             .weight(1f)
                             .height(if (compact) 22.dp else 28.dp)
                             .onKeyEvent { event ->
-                                if (event.type != KeyEventType.KeyDown || durationMs <= 0L) {
-                                    return@onKeyEvent false
+                                if (durationMs <= 0L) return@onKeyEvent false
+                                val isLeft = event.key == Key(KEYCODE_DPAD_LEFT.toLong())
+                                val isRight = event.key == Key(KEYCODE_DPAD_RIGHT.toLong())
+                                if (!isLeft && !isRight) return@onKeyEvent false
+                                if (event.type == KeyEventType.KeyDown) {
+                                    val delta = if (isLeft) -10_000L else 10_000L
+                                    val target = (playerConnection.player.currentPosition + delta).coerceIn(0L, durationMs)
+                                    positionMs = target
+                                    playerConnection.player.seekTo(target)
                                 }
-                                when (event.key) {
-                                    Key(KEYCODE_DPAD_LEFT.toLong()) -> {
-                                        val target = (playerConnection.player.currentPosition - 10_000L).coerceAtLeast(0L)
-                                        positionMs = target
-                                        playerConnection.player.seekTo(target)
-                                        true
-                                    }
-                                    Key(KEYCODE_DPAD_RIGHT.toLong()) -> {
-                                        val target = (playerConnection.player.currentPosition + 10_000L).coerceAtMost(durationMs)
-                                        positionMs = target
-                                        playerConnection.player.seekTo(target)
-                                        true
-                                    }
-                                    else -> false
-                                }
+                                true
                             },
                     )
                     Text(
@@ -1025,6 +1051,7 @@ internal fun TvNowPlayingScreen(
                             horizontalPadding = if (compact) 10.dp else 14.dp,
                             verticalPadding = if (compact) 6.dp else 8.dp,
                             iconSize = if (compact) 14.dp else 16.dp,
+                            modifier = Modifier.focusRequester(spatialPillFocusRequester),
                             onClick = { activeOverlay = TvPlayerOverlayPage.SPATIAL },
                         )
                         TvGlassPillButton(
@@ -1047,6 +1074,7 @@ internal fun TvNowPlayingScreen(
                             horizontalPadding = if (compact) 10.dp else 14.dp,
                             verticalPadding = if (compact) 6.dp else 8.dp,
                             iconSize = if (compact) 14.dp else 16.dp,
+                            modifier = Modifier.focusRequester(sleepPillFocusRequester),
                             onClick = { activeOverlay = TvPlayerOverlayPage.SLEEP_TIMER },
                         )
                         TvGlassPillButton(
@@ -1058,6 +1086,7 @@ internal fun TvNowPlayingScreen(
                             horizontalPadding = if (compact) 10.dp else 14.dp,
                             verticalPadding = if (compact) 6.dp else 8.dp,
                             iconSize = if (compact) 14.dp else 16.dp,
+                            modifier = Modifier.focusRequester(offsetPillFocusRequester),
                             onClick = { activeOverlay = TvPlayerOverlayPage.LYRICS_OFFSET },
                         )
                         TvGlassPillButton(
@@ -1069,6 +1098,7 @@ internal fun TvNowPlayingScreen(
                             horizontalPadding = if (compact) 10.dp else 14.dp,
                             verticalPadding = if (compact) 6.dp else 8.dp,
                             iconSize = if (compact) 14.dp else 16.dp,
+                            modifier = Modifier.focusRequester(translatePillFocusRequester),
                             onClick = { activeOverlay = TvPlayerOverlayPage.TRANSLATE },
                         )
                         TvGlassPillButton(
@@ -1079,6 +1109,7 @@ internal fun TvNowPlayingScreen(
                             horizontalPadding = if (compact) 10.dp else 14.dp,
                             verticalPadding = if (compact) 6.dp else 8.dp,
                             iconSize = if (compact) 14.dp else 16.dp,
+                            modifier = Modifier.focusRequester(morePillFocusRequester),
                             onClick = { activeOverlay = TvPlayerOverlayPage.MORE_OPTIONS },
                         )
                     }
@@ -1237,14 +1268,6 @@ private fun TvQueueRow(
                 },
                 shape = shape,
             )
-            .onKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown && event.key.isTvSelectKey()) {
-                    onClick()
-                    true
-                } else {
-                    false
-                }
-            }
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,

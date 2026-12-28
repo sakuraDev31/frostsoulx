@@ -51,7 +51,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -135,6 +134,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -958,6 +958,7 @@ class MainActivity : ComponentActivity() {
 
                     val searchBarFocusRequester = remember { FocusRequester() }
                     val tvRailFocusRequester = remember { FocusRequester() }
+                    val tvNowPlayingRailFocusRequester = remember { FocusRequester() }
                     val contentAreaFocusRequester = remember { FocusRequester() }
 
                     LaunchedEffect(onlineSearchEncodedQuery) {
@@ -1348,15 +1349,12 @@ class MainActivity : ComponentActivity() {
                     }
 
                     LaunchedEffect(isTvDevice, useRail, active, currentRoute, shouldShowNavigationBar) {
-                        if (
-                            isTvDevice &&
-                            useRail &&
-                            shouldShowNavigationBar &&
-                            !active &&
-                            currentRoute in topLevelScreens
-                        ) {
-                            delay(100)
-                            tvRailFocusRequester.requestFocus()
+                        if (!isTvDevice || active) return@LaunchedEffect
+                        delay(100)
+                        if (useRail && shouldShowNavigationBar && currentRoute in topLevelScreens) {
+                            runCatching { tvRailFocusRequester.requestFocus() }
+                        } else if (currentRoute != null && currentRoute !in topLevelScreens) {
+                            runCatching { contentAreaFocusRequester.requestFocus() }
                         }
                     }
 
@@ -1564,10 +1562,27 @@ class MainActivity : ComponentActivity() {
                         dev.vxs.frostsoulx.ui.component.LocalMenuState provides menuState,
                     ) {
                         var showTvNowPlaying by rememberSaveable { mutableStateOf(false) }
+                        var wasTvNowPlayingVisible by remember { mutableStateOf(false) }
+                        val isTvNowPlayingVisible = isTvDevice && (showTvNowPlaying || playerBottomSheetState.isExpanded) && playerConnection != null
                         LaunchedEffect(isTvDevice, playerBottomSheetState.isExpandedOrExpanding) {
                             if (isTvDevice && playerBottomSheetState.isExpandedOrExpanding) {
                                 showTvNowPlaying = true
                             }
+                        }
+                        LaunchedEffect(isTvNowPlayingVisible) {
+                            if (wasTvNowPlayingVisible && !isTvNowPlayingVisible) {
+                                delay(90)
+                                val restored = runCatching {
+                                    tvNowPlayingRailFocusRequester.requestFocus()
+                                }.isSuccess
+                                if (!restored) {
+                                    val railFocused = runCatching { tvRailFocusRequester.requestFocus() }.isSuccess
+                                    if (!railFocused) {
+                                        runCatching { contentAreaFocusRequester.requestFocus() }
+                                    }
+                                }
+                            }
+                            wasTvNowPlayingVisible = isTvNowPlayingVisible
                         }
                         Row {
                             AnimatedVisibility(
@@ -1584,8 +1599,9 @@ class MainActivity : ComponentActivity() {
                                             } else {
                                                 currentRoute
                                             },
-                                        modifier = Modifier,
+                                        modifier = Modifier.focusProperties { canFocus = !isTvNowPlayingVisible },
                                         firstItemFocusRequester = tvRailFocusRequester,
+                                        nowPlayingFocusRequester = tvNowPlayingRailFocusRequester,
                                         contentFocusRequester =
                                             if (active ||
                                                 navBackStackEntry?.destination?.route?.startsWith(OnlineSearchResultRoutePrefix) == true
@@ -2261,10 +2277,12 @@ class MainActivity : ComponentActivity() {
             isMiniPlayerPairedWithNavigation = areBottomBarsPaired,
             // Smart-peek is intentionally disabled: the compact height is always reserved.
             onMiniPlayerPeekChanged = {},
-            modifier = Modifier.zIndex(1f),
+            modifier = Modifier
+                .zIndex(1f)
+                .then(if (isTvDevice) Modifier.focusProperties { canFocus = !isTvNowPlayingVisible } else Modifier),
         )
         androidx.compose.animation.AnimatedVisibility(
-            visible = isTvDevice && (showTvNowPlaying || playerBottomSheetState.isExpanded) && playerConnection != null,
+            visible = isTvNowPlayingVisible,
             enter = fadeIn(tween(durationMillis = if (disableAnimations) 0 else 200)),
             exit = fadeOut(tween(durationMillis = if (disableAnimations) 0 else 160)),
             modifier = Modifier.fillMaxSize().zIndex(30f),
@@ -2541,7 +2559,7 @@ class MainActivity : ComponentActivity() {
                                                     Modifier
                                                         .focusRequester(contentAreaFocusRequester)
                                                         .focusGroup()
-                                                        .focusable()
+                                                        .focusProperties { canFocus = !isTvNowPlayingVisible }
                                                 } else {
                                                     Modifier
                                                 },

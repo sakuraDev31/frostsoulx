@@ -11,6 +11,7 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,14 +59,21 @@ import androidx.datastore.preferences.core.edit
 import coil3.compose.AsyncImage
 import dev.vxs.frostsoulx.R
 import dev.vxs.frostsoulx.constants.ConvolverActiveIrPresetKey
+import dev.vxs.frostsoulx.constants.EqualizerBandLevelsMbKey
+import dev.vxs.frostsoulx.constants.EqualizerEnabledKey
+import dev.vxs.frostsoulx.constants.EqualizerSelectedProfileIdKey
 import dev.vxs.frostsoulx.constants.SpatialActiveEffectIdKey
+import dev.vxs.frostsoulx.constants.StereoSurroundSavedPresetsKey
 import dev.vxs.frostsoulx.models.MediaMetadata
+import dev.vxs.frostsoulx.playback.EqualizerJson
+import dev.vxs.frostsoulx.playback.ImmersiveAudioPreset
 import dev.vxs.frostsoulx.playback.ImmersiveAudioRuntime
 import dev.vxs.frostsoulx.playback.ImmersiveControls
 import dev.vxs.frostsoulx.playback.ImmersiveRoomPreset
 import dev.vxs.frostsoulx.playback.PlayerConnection
 import dev.vxs.frostsoulx.ui.screens.settings.readSpatialControls
 import dev.vxs.frostsoulx.ui.screens.settings.spatial.BuiltInSpatialEffects
+import dev.vxs.frostsoulx.ui.screens.settings.spatial.EqPreset
 import dev.vxs.frostsoulx.ui.screens.settings.writeSpatialControls
 import dev.vxs.frostsoulx.utils.dataStore
 import dev.vxs.frostsoulx.utils.oem.SystemMediaControlResolver
@@ -94,6 +104,7 @@ private fun TvOverlayScrimFrame(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
+            .focusGroup()
             .background(Color(0xB8050609))
             .padding(horizontal = 32.dp, vertical = 24.dp),
     ) {
@@ -176,11 +187,38 @@ internal fun TvSpatialAudioContent(
     val preferences by context.dataStore.data.collectAsState(initial = null)
     var controls by remember { mutableStateOf(ImmersiveAudioRuntime.currentControls()) }
     val activeEffectId = preferences?.get(SpatialActiveEffectIdKey) ?: "studio"
+    val savedPresets = remember(preferences) {
+        ImmersiveAudioPreset.decodeAll(preferences?.get(StereoSurroundSavedPresetsKey) ?: "[]")
+    }
+    var eqEnabled by remember { mutableStateOf(false) }
+    var selectedEqPreset by remember { mutableStateOf(EqPreset.FLAT) }
+    val eqBands = remember { mutableStateListOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f) }
+    val eqLabels = remember { listOf("31 Hz", "63 Hz", "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz") }
+    var eqLoaded by remember { mutableStateOf(false) }
+    // 0 = Effects & Tune, 1 = My Presets, 2 = Equalizer
+    var spatialTab by remember { mutableIntStateOf(0) }
     val toggleFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(preferences) {
         val p = preferences ?: return@LaunchedEffect
         controls = readSpatialControls(p)
+        if (!eqLoaded) {
+            eqEnabled = p[EqualizerEnabledKey] ?: false
+            val raw = p[EqualizerBandLevelsMbKey]
+            if (!raw.isNullOrBlank()) {
+                val levels = runCatching { EqualizerJson.json.decodeFromString<List<Int>>(raw) }.getOrNull()
+                if (!levels.isNullOrEmpty()) {
+                    levels.forEachIndexed { idx, mb ->
+                        if (idx < eqBands.size) eqBands[idx] = (mb / 100f).coerceIn(-12f, 12f)
+                    }
+                }
+            }
+            val profile = p[EqualizerSelectedProfileIdKey]
+            if (!profile.isNullOrBlank()) {
+                selectedEqPreset = EqPreset.entries.firstOrNull { it.label.equals(profile, ignoreCase = true) } ?: EqPreset.CUSTOM
+            }
+            eqLoaded = true
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -194,6 +232,19 @@ internal fun TvSpatialAudioContent(
         ImmersiveAudioRuntime.applyControls(sanitized)
         scope.launch {
             context.dataStore.edit { writeSpatialControls(it, sanitized) }
+        }
+    }
+
+    fun saveEqState(preset: EqPreset, enabled: Boolean = eqEnabled) {
+        selectedEqPreset = preset
+        eqEnabled = enabled
+        val levelsMb = eqBands.map { (it * 100f).roundToInt() }
+        scope.launch {
+            context.dataStore.edit { prefs ->
+                prefs[EqualizerBandLevelsMbKey] = EqualizerJson.json.encodeToString(levelsMb)
+                prefs[EqualizerEnabledKey] = enabled
+                prefs[EqualizerSelectedProfileIdKey] = if (preset == EqPreset.CUSTOM) "custom" else preset.label.lowercase()
+            }
         }
     }
 
@@ -211,7 +262,7 @@ internal fun TvSpatialAudioContent(
 
     val body: @Composable () -> Unit = {
         TvOverlayScrimFrame(
-            title = "Spatial Audio",
+            title = "Spatial Audio & EQ",
             subtitle = if (controls.enabled) "Active • D-pad Left/Right adjusts sliders" else "Disabled • Turn on to preview room presets",
             accent = accent,
             onDismiss = onDismiss,
@@ -233,9 +284,14 @@ internal fun TvSpatialAudioContent(
                         iconRes = R.drawable.replay,
                         accent = accent,
                         onClick = {
-                            applyControls(ImmersiveControls(enabled = controls.enabled))
-                            scope.launch {
-                                context.dataStore.edit { it[SpatialActiveEffectIdKey] = "studio" }
+                            if (spatialTab == 2) {
+                                eqBands.indices.forEach { eqBands[it] = 0f }
+                                saveEqState(EqPreset.FLAT, eqEnabled)
+                            } else {
+                                applyControls(ImmersiveControls(enabled = controls.enabled))
+                                scope.launch {
+                                    context.dataStore.edit { it[SpatialActiveEffectIdKey] = "studio" }
+                                }
                             }
                         },
                     )
@@ -243,152 +299,356 @@ internal fun TvSpatialAudioContent(
             },
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(360.dp),
+                    .padding(bottom = 14.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
+                    .padding(4.dp),
             ) {
-                // Left column: Built-in spatial presets
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                TvGlassPillButton(
+                    label = "Effects & Fine Tune",
+                    selectedLight = spatialTab == 0,
+                    accent = accent,
+                    onClick = { spatialTab = 0 },
+                )
+                TvGlassPillButton(
+                    label = "My Presets (${savedPresets.size})",
+                    selectedLight = spatialTab == 1,
+                    accent = accent,
+                    onClick = { spatialTab = 1 },
+                )
+                TvGlassPillButton(
+                    label = "Equalizer",
+                    selectedLight = spatialTab == 2,
+                    accent = accent,
+                    onClick = { spatialTab = 2 },
+                )
+            }
+
+            when (spatialTab) {
+                0 -> Row(
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
                     modifier = Modifier
-                        .weight(0.48f)
-                        .fillMaxHeight()
+                        .fillMaxWidth()
+                        .height(336.dp),
+                ) {
+                    // Left column: Built-in spatial presets
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .weight(0.46f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Text(
+                            text = "SOUNDSTAGE PRESETS",
+                            color = Color.White.copy(alpha = 0.52f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(bottom = 2.dp),
+                        )
+                        BuiltInSpatialEffects.forEach { effect ->
+                            val isSelected = controls.enabled && activeEffectId == effect.id
+                            TvGlassActionCard(
+                                iconRes = effect.iconRes,
+                                title = effect.name,
+                                subtitle = effect.description,
+                                active = isSelected,
+                                trailingBadge = if (isSelected) "Active" else effect.category.label,
+                                accent = accent,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = {
+                                    applyControls(effect.toControls(enabled = true))
+                                    scope.launch {
+                                        context.dataStore.edit {
+                                            it[SpatialActiveEffectIdKey] = effect.id
+                                            it.remove(ConvolverActiveIrPresetKey)
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
+
+                    // Right column: D-pad fine-tune controls
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                        modifier = Modifier
+                            .weight(0.54f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Text(
+                            text = "FINE TUNE",
+                            color = Color.White.copy(alpha = 0.52f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        TvDpadSliderRow(
+                            label = "Intensity",
+                            valueText = "${(controls.intensity * 100f).roundToInt()}%",
+                            value = controls.intensity,
+                            valueRange = 0f..1f,
+                            step = 0.05f,
+                            accent = accent,
+                            enabled = controls.enabled,
+                            onValueChange = { applyControls(controls.copy(intensity = it)) },
+                        )
+                        TvDpadSliderRow(
+                            label = "Stereo Width",
+                            valueText = "${(controls.stereoWidth * 100f).roundToInt()}%",
+                            value = controls.stereoWidth,
+                            valueRange = 0f..1f,
+                            step = 0.05f,
+                            accent = accent,
+                            enabled = controls.enabled,
+                            onValueChange = { applyControls(controls.copy(stereoWidth = it)) },
+                        )
+                        TvDpadSliderRow(
+                            label = "Room Mix",
+                            valueText = "${(controls.roomMix * 100f).roundToInt()}%",
+                            value = controls.roomMix,
+                            valueRange = 0f..1f,
+                            step = 0.05f,
+                            accent = accent,
+                            enabled = controls.enabled,
+                            onValueChange = { applyControls(controls.copy(roomMix = it)) },
+                        )
+                        TvDpadSliderRow(
+                            label = "Reflection",
+                            valueText = "${(controls.reflectionAmount * 100f).roundToInt()}%",
+                            value = controls.reflectionAmount,
+                            valueRange = 0f..1f,
+                            step = 0.05f,
+                            accent = accent,
+                            enabled = controls.enabled,
+                            onValueChange = { applyControls(controls.copy(reflectionAmount = it)) },
+                        )
+                        TvDpadSliderRow(
+                            label = "Room Size",
+                            valueText = "${(controls.roomSize * 100f).roundToInt()}%",
+                            value = controls.roomSize,
+                            valueRange = 0f..1f,
+                            step = 0.05f,
+                            accent = accent,
+                            enabled = controls.enabled,
+                            onValueChange = { applyControls(controls.copy(roomSize = it)) },
+                        )
+                        TvDpadSliderRow(
+                            label = "Dampening",
+                            valueText = "${(controls.dampening * 100f).roundToInt()}%",
+                            value = controls.dampening,
+                            valueRange = 0f..1f,
+                            step = 0.05f,
+                            accent = accent,
+                            enabled = controls.enabled,
+                            onValueChange = { applyControls(controls.copy(dampening = it)) },
+                        )
+                        TvDpadSliderRow(
+                            label = "Bass Boost",
+                            valueText = "%+.1f dB".format(controls.bassGainDb),
+                            value = controls.bassGainDb,
+                            valueRange = -12f..6f,
+                            step = 0.5f,
+                            accent = accent,
+                            enabled = controls.enabled,
+                            onValueChange = { applyControls(controls.copy(bassGainDb = it)) },
+                        )
+                        TvDpadSliderRow(
+                            label = "Reverb Decay",
+                            valueText = "%.1f s".format(controls.reverbTimeSeconds),
+                            value = controls.reverbTimeSeconds,
+                            valueRange = 0.2f..8f,
+                            step = 0.2f,
+                            accent = accent,
+                            enabled = controls.enabled,
+                            onValueChange = { applyControls(controls.copy(reverbTimeSeconds = it)) },
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(top = 4.dp),
+                        ) {
+                            TvGlassPillButton(
+                                label = if (controls.orbitEnabled) "8D Orbit: On" else "8D Orbit: Off",
+                                iconRes = R.drawable.waves,
+                                active = controls.enabled && controls.orbitEnabled,
+                                enabled = controls.enabled,
+                                accent = accent,
+                                onClick = { applyControls(controls.copy(orbitEnabled = !controls.orbitEnabled)) },
+                            )
+                        }
+                        Text(
+                            text = "ROOM ACOUSTICS",
+                            color = Color.White.copy(alpha = 0.52f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                        ) {
+                            roomPresets.forEach { preset ->
+                                TvGlassPillButton(
+                                    label = preset.label,
+                                    active = controls.enabled && controls.roomPreset == preset,
+                                    enabled = controls.enabled,
+                                    accent = accent,
+                                    fontSize = 12.sp,
+                                    horizontalPadding = 12.dp,
+                                    verticalPadding = 7.dp,
+                                    onClick = { applyControls(controls.copy(roomPreset = preset)) },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                1 -> Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(336.dp)
                         .verticalScroll(rememberScrollState()),
                 ) {
-                    Text(
-                        text = "SOUNDSTAGE PRESETS",
-                        color = Color.White.copy(alpha = 0.52f),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(bottom = 2.dp),
-                    )
-                    BuiltInSpatialEffects.forEach { effect ->
-                        val isSelected = controls.enabled && activeEffectId == effect.id
-                        TvGlassActionCard(
-                            iconRes = effect.iconRes,
-                            title = effect.name,
-                            subtitle = effect.description,
-                            active = isSelected,
-                            trailingBadge = if (isSelected) "Active" else effect.category.label,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "SAVED PRESETS",
+                            color = Color.White.copy(alpha = 0.52f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        TvGlassPillButton(
+                            label = "Save Current Preset",
+                            iconRes = R.drawable.add,
                             accent = accent,
-                            modifier = Modifier.fillMaxWidth(),
                             onClick = {
-                                applyControls(effect.toControls(enabled = true))
+                                val nextIndex = savedPresets.size + 1
+                                val snapshot = ImmersiveAudioPreset.fromControls(
+                                    name = "TV Preset $nextIndex",
+                                    controls = controls,
+                                    basedOn = activeEffectId,
+                                )
                                 scope.launch {
-                                    context.dataStore.edit {
-                                        it[SpatialActiveEffectIdKey] = effect.id
-                                        it.remove(ConvolverActiveIrPresetKey)
+                                    context.dataStore.edit { prefs ->
+                                        prefs[StereoSurroundSavedPresetsKey] = ImmersiveAudioPreset.encodeAll(savedPresets + snapshot)
                                     }
                                 }
                             },
                         )
                     }
+                    if (savedPresets.isEmpty()) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(220.dp),
+                        ) {
+                            Text(
+                                text = "No saved presets yet. Tune Effects & click Save Current Preset.",
+                                color = Color.White.copy(alpha = 0.55f),
+                                fontSize = 14.sp,
+                            )
+                        }
+                    } else {
+                        savedPresets.forEach { preset ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                TvGlassActionCard(
+                                    iconRes = R.drawable.tune,
+                                    title = preset.name,
+                                    subtitle = "${preset.roomPreset.label} • Width ${(preset.stereoWidth * 100f).roundToInt()}% • Bass %+.1f dB".format(preset.bassGainDb),
+                                    trailingBadge = "Apply",
+                                    accent = accent,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { applyControls(preset.toControls().copy(enabled = true)) },
+                                )
+                                TvIconCircleButton(
+                                    iconRes = R.drawable.delete,
+                                    contentDescription = "Delete preset",
+                                    accent = Color(0xFFFF4D5A),
+                                    size = 42.dp,
+                                    iconSize = 18.dp,
+                                    onClick = {
+                                        val updated = savedPresets.filterNot { it.createdAt == preset.createdAt && it.name == preset.name }
+                                        scope.launch {
+                                            context.dataStore.edit { prefs ->
+                                                prefs[StereoSurroundSavedPresetsKey] = ImmersiveAudioPreset.encodeAll(updated)
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
 
-                // Right column: D-pad fine-tune controls
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                else -> Column(
+                    verticalArrangement = Arrangement.spacedBy(9.dp),
                     modifier = Modifier
-                        .weight(0.52f)
-                        .fillMaxHeight()
+                        .fillMaxWidth()
+                        .height(336.dp)
                         .verticalScroll(rememberScrollState()),
                 ) {
-                    Text(
-                        text = "FINE TUNE",
-                        color = Color.White.copy(alpha = 0.52f),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    TvDpadSliderRow(
-                        label = "Intensity",
-                        valueText = "${(controls.intensity * 100f).roundToInt()}%",
-                        value = controls.intensity,
-                        valueRange = 0f..1f,
-                        step = 0.05f,
-                        accent = accent,
-                        enabled = controls.enabled,
-                        onValueChange = { applyControls(controls.copy(intensity = it)) },
-                    )
-                    TvDpadSliderRow(
-                        label = "Stereo Width",
-                        valueText = "${(controls.stereoWidth * 100f).roundToInt()}%",
-                        value = controls.stereoWidth,
-                        valueRange = 0f..1f,
-                        step = 0.05f,
-                        accent = accent,
-                        enabled = controls.enabled,
-                        onValueChange = { applyControls(controls.copy(stereoWidth = it)) },
-                    )
-                    TvDpadSliderRow(
-                        label = "Room Mix",
-                        valueText = "${(controls.roomMix * 100f).roundToInt()}%",
-                        value = controls.roomMix,
-                        valueRange = 0f..1f,
-                        step = 0.05f,
-                        accent = accent,
-                        enabled = controls.enabled,
-                        onValueChange = { applyControls(controls.copy(roomMix = it)) },
-                    )
-                    TvDpadSliderRow(
-                        label = "Bass Boost",
-                        valueText = "%+.1f dB".format(controls.bassGainDb),
-                        value = controls.bassGainDb,
-                        valueRange = -12f..6f,
-                        step = 0.5f,
-                        accent = accent,
-                        enabled = controls.enabled,
-                        onValueChange = { applyControls(controls.copy(bassGainDb = it)) },
-                    )
-                    TvDpadSliderRow(
-                        label = "Reverb Decay",
-                        valueText = "%.1f s".format(controls.reverbTimeSeconds),
-                        value = controls.reverbTimeSeconds,
-                        valueRange = 0.2f..8f,
-                        step = 0.2f,
-                        accent = accent,
-                        enabled = controls.enabled,
-                        onValueChange = { applyControls(controls.copy(reverbTimeSeconds = it)) },
-                    )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.padding(top = 4.dp),
-                    ) {
-                        TvGlassPillButton(
-                            label = if (controls.orbitEnabled) "8D Orbit: On" else "8D Orbit: Off",
-                            iconRes = R.drawable.waves,
-                            active = controls.enabled && controls.orbitEnabled,
-                            enabled = controls.enabled,
-                            accent = accent,
-                            onClick = { applyControls(controls.copy(orbitEnabled = !controls.orbitEnabled)) },
-                        )
-                    }
-                    Text(
-                        text = "ROOM ACOUSTICS",
-                        color = Color.White.copy(alpha = 0.52f),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                    Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
                     ) {
-                        roomPresets.forEach { preset ->
+                        TvGlassPillButton(
+                            label = if (eqEnabled) "EQ: On" else "EQ: Off",
+                            iconRes = R.drawable.equalizer,
+                            active = eqEnabled,
+                            selectedLight = eqEnabled,
+                            accent = accent,
+                            onClick = { saveEqState(selectedEqPreset, !eqEnabled) },
+                        )
+                        EqPreset.entries.forEach { preset ->
                             TvGlassPillButton(
                                 label = preset.label,
-                                active = controls.enabled && controls.roomPreset == preset,
-                                enabled = controls.enabled,
+                                active = selectedEqPreset == preset,
                                 accent = accent,
                                 fontSize = 12.sp,
-                                horizontalPadding = 12.dp,
-                                verticalPadding = 7.dp,
-                                onClick = { applyControls(controls.copy(roomPreset = preset)) },
+                                onClick = {
+                                    if (preset != EqPreset.CUSTOM) {
+                                        preset.gainsDb.forEachIndexed { idx, gain ->
+                                            if (idx < eqBands.size) eqBands[idx] = gain
+                                        }
+                                    }
+                                    saveEqState(preset, true)
+                                },
                             )
                         }
+                    }
+                    eqLabels.forEachIndexed { idx, label ->
+                        TvDpadSliderRow(
+                            label = label,
+                            valueText = "%+.1f dB".format(eqBands[idx]),
+                            value = eqBands[idx],
+                            valueRange = -12f..12f,
+                            step = 0.5f,
+                            accent = accent,
+                            enabled = eqEnabled,
+                            onValueChange = { next ->
+                                eqBands[idx] = next
+                                saveEqState(EqPreset.CUSTOM, true)
+                            },
+                        )
                     }
                 }
             }

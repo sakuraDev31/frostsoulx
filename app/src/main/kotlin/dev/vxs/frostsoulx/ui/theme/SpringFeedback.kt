@@ -22,11 +22,14 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
@@ -39,6 +42,7 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.max
@@ -61,6 +65,8 @@ object SpringFeedbackDefaults {
 
     const val DefaultOverlayAlpha = 0.11f
     const val FocusOverlayAlpha = 0.08f
+    const val TvFocusOverlayAlpha = 0.18f
+    const val TvFocusScale = 1.04f
     const val HoverOverlayAlpha = 0.05f
 
     /** Quick-tap compress threshold ratio before triggering a release rebound dip. */
@@ -201,12 +207,16 @@ fun <T> rememberSpringSpec(
 fun rememberSpringFeedbackIndication(
     config: SpringFeedbackConfig = LocalSpringFeedbackConfig.current,
     darkTheme: Boolean = true,
+    isTvMode: Boolean = false,
+    focusBorderColor: Color = if (darkTheme) Color.White else Color.Black,
 ): IndicationNodeFactory {
     val overlayColor = if (darkTheme) Color.White else Color.Black
-    return remember(config, overlayColor) {
+    return remember(config, overlayColor, isTvMode, focusBorderColor) {
         SpringFeedbackIndication(
             config = config,
             overlayColor = overlayColor,
+            isTvMode = isTvMode,
+            focusBorderColor = focusBorderColor,
         )
     }
 }
@@ -214,27 +224,38 @@ fun rememberSpringFeedbackIndication(
 /**
  * Global [IndicationNodeFactory] that applies spring-based press compression/rebound
  * and a soft radial press highlight to every interactive element using `LocalIndication`.
+ * When [isTvMode] is enabled, focused elements also lift slightly and render a crisp
+ * rounded accent border so D-pad focus stays unmistakably visible from 10 feet.
  */
 class SpringFeedbackIndication(
     private val config: SpringFeedbackConfig,
     private val overlayColor: Color = Color.White,
+    private val isTvMode: Boolean = false,
+    private val focusBorderColor: Color = Color.White,
 ) : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode =
         SpringFeedbackIndicationNode(
             interactionSource = interactionSource,
             config = config,
             overlayColor = overlayColor,
+            isTvMode = isTvMode,
+            focusBorderColor = focusBorderColor,
         )
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is SpringFeedbackIndication) return false
-        return config == other.config && overlayColor == other.overlayColor
+        return config == other.config &&
+            overlayColor == other.overlayColor &&
+            isTvMode == other.isTvMode &&
+            focusBorderColor == other.focusBorderColor
     }
 
     override fun hashCode(): Int {
         var result = config.hashCode()
         result = 31 * result + overlayColor.hashCode()
+        result = 31 * result + isTvMode.hashCode()
+        result = 31 * result + focusBorderColor.hashCode()
         return result
     }
 }
@@ -243,10 +264,13 @@ private class SpringFeedbackIndicationNode(
     private val interactionSource: InteractionSource,
     private val config: SpringFeedbackConfig,
     private val overlayColor: Color,
+    private val isTvMode: Boolean,
+    private val focusBorderColor: Color,
 ) : Modifier.Node(),
     DrawModifierNode {
     private val scaleAnim = Animatable(1f)
     private val overlayAlpha = Animatable(0f)
+    private val focusRingAlpha = Animatable(0f)
     private var pressPosition: Offset = Offset.Unspecified
     private var targetPressedScale: Float = config.pressScale
     private var isPressed = false
@@ -255,6 +279,7 @@ private class SpringFeedbackIndicationNode(
 
     private var scaleJob: Job? = null
     private var alphaJob: Job? = null
+    private var focusRingJob: Job? = null
 
     override fun onAttach() {
         coroutineScope.launch {
@@ -283,22 +308,25 @@ private class SpringFeedbackIndicationNode(
                     }
                     is FocusInteraction.Focus -> {
                         isFocused = true
-                        updateRestingOverlay()
+                        updateFocusAppearance()
                     }
                     is FocusInteraction.Unfocus -> {
                         isFocused = false
-                        updateRestingOverlay()
+                        updateFocusAppearance()
                     }
                 }
             }
         }
     }
 
+    private fun restingScale(): Float =
+        if (isTvMode && isFocused) SpringFeedbackDefaults.TvFocusScale else 1f
+
     private fun animatePress() {
         scaleJob?.cancel()
         alphaJob?.cancel()
         if (!config.isActive) {
-            scaleJob = coroutineScope.launch { scaleAnim.snapTo(1f) }
+            scaleJob = coroutineScope.launch { scaleAnim.snapTo(restingScale()) }
             alphaJob = coroutineScope.launch {
                 overlayAlpha.snapTo(SpringFeedbackDefaults.DefaultOverlayAlpha)
             }
@@ -323,8 +351,9 @@ private class SpringFeedbackIndicationNode(
         scaleJob?.cancel()
         alphaJob?.cancel()
         val restingAlpha = restingOverlayAlpha()
+        val targetScale = restingScale()
         if (!config.isActive) {
-            scaleJob = coroutineScope.launch { scaleAnim.snapTo(1f) }
+            scaleJob = coroutineScope.launch { scaleAnim.snapTo(targetScale) }
             alphaJob = coroutineScope.launch { overlayAlpha.snapTo(restingAlpha) }
             return
         }
@@ -340,7 +369,7 @@ private class SpringFeedbackIndicationNode(
                 )
             }
             scaleAnim.animateTo(
-                targetValue = 1f,
+                targetValue = targetScale,
                 animationSpec = config.pressSpring(),
             )
         }
@@ -354,10 +383,42 @@ private class SpringFeedbackIndicationNode(
 
     private fun restingOverlayAlpha(): Float =
         when {
-            isFocused -> SpringFeedbackDefaults.FocusOverlayAlpha
+            isFocused -> if (isTvMode) SpringFeedbackDefaults.TvFocusOverlayAlpha else SpringFeedbackDefaults.FocusOverlayAlpha
             isHovered -> SpringFeedbackDefaults.HoverOverlayAlpha
             else -> 0f
         }
+
+    private fun updateFocusAppearance() {
+        updateRestingOverlay()
+        if (isTvMode) {
+            focusRingJob?.cancel()
+            val targetRing = if (isFocused) 1f else 0f
+            focusRingJob = coroutineScope.launch {
+                if (!config.isActive) {
+                    focusRingAlpha.snapTo(targetRing)
+                } else {
+                    focusRingAlpha.animateTo(
+                        targetValue = targetRing,
+                        animationSpec = tween(durationMillis = if (isFocused) 120 else 90),
+                    )
+                }
+            }
+            if (!isPressed) {
+                scaleJob?.cancel()
+                val targetScale = restingScale()
+                scaleJob = coroutineScope.launch {
+                    if (!config.isActive) {
+                        scaleAnim.snapTo(targetScale)
+                    } else {
+                        scaleAnim.animateTo(
+                            targetValue = targetScale,
+                            animationSpec = config.settleSpring(dampingRatio = 0.78f, stiffnessMultiplier = 1.1f),
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     private fun updateRestingOverlay() {
         if (isPressed) return
@@ -383,16 +444,40 @@ private class SpringFeedbackIndicationNode(
         )
         val currentScale = scaleAnim.value
         val currentAlpha = overlayAlpha.value
+        val ringAlpha = focusRingAlpha.value
 
         if (currentScale != 1f) {
             scale(scale = currentScale, pivot = center) {
                 this@draw.drawContent()
                 drawPressOverlay(currentAlpha)
+                if (isTvMode && ringAlpha > 0.01f) {
+                    drawTvFocusRing(ringAlpha)
+                }
             }
         } else {
             drawContent()
             drawPressOverlay(currentAlpha)
+            if (isTvMode && ringAlpha > 0.01f) {
+                drawTvFocusRing(ringAlpha)
+            }
         }
+    }
+
+    private fun DrawScope.drawTvFocusRing(alpha: Float) {
+        val strokePx = 2.dp.toPx()
+        val inset = strokePx / 2f
+        val radiusPx = min(14.dp.toPx(), min(size.width, size.height) * 0.25f)
+        val corner = CornerRadius(radiusPx, radiusPx)
+        drawRoundRect(
+            color = focusBorderColor.copy(alpha = alpha),
+            topLeft = Offset(inset, inset),
+            size = Size(
+                width = (size.width - strokePx).coerceAtLeast(0f),
+                height = (size.height - strokePx).coerceAtLeast(0f),
+            ),
+            cornerRadius = corner,
+            style = Stroke(width = strokePx),
+        )
     }
 
     private fun DrawScope.drawPressOverlay(alpha: Float) {

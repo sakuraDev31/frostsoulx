@@ -127,6 +127,7 @@ import dev.vxs.frostsoulx.ui.utils.HeaderDownloadState
 import dev.vxs.frostsoulx.ui.utils.backToMain
 import dev.vxs.frostsoulx.ui.utils.formatCompactCount
 import dev.vxs.frostsoulx.ui.utils.headerDownloadState
+import dev.vxs.frostsoulx.ui.utils.safeLaunch
 import dev.vxs.frostsoulx.ui.utils.sendAddMissingDownloads
 import dev.vxs.frostsoulx.ui.utils.sendRemoveDownloads
 import dev.vxs.frostsoulx.utils.makeTimeString
@@ -898,7 +899,53 @@ fun LocalPlaylistScreen(
                                         )
                                     }
 
-                                    if (isReorderingEnabled) {
+                                    if (isReorderingEnabled && dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") {
+                                        if (index > 0) {
+                                            IconButton(
+                                                onClick = {
+                                                    val targetIndex = index - 1
+                                                    coroutineScope.launch(Dispatchers.IO) {
+                                                        database.withTransaction {
+                                                            move(viewModel.playlistId, index, targetIndex)
+                                                        }
+                                                    }
+                                                },
+                                                onLongClick = {},
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.arrow_upward),
+                                                    contentDescription = "Move up",
+                                                )
+                                            }
+                                        }
+                                        if (index < mutableSongs.lastIndex) {
+                                            IconButton(
+                                                onClick = {
+                                                    val targetIndex = index + 1
+                                                    coroutineScope.launch(Dispatchers.IO) {
+                                                        database.withTransaction {
+                                                            move(viewModel.playlistId, index, targetIndex)
+                                                        }
+                                                    }
+                                                },
+                                                onLongClick = {},
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.arrow_downward),
+                                                    contentDescription = "Move down",
+                                                )
+                                            }
+                                        }
+                                        IconButton(
+                                            onClick = { deleteFromPlaylist() },
+                                            onLongClick = {},
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.delete),
+                                                contentDescription = "Remove from playlist",
+                                            )
+                                        }
+                                    } else if (isReorderingEnabled) {
                                         IconButton(
                                             onClick = { },
                                             onLongClick = {},
@@ -942,7 +989,7 @@ fun LocalPlaylistScreen(
                             )
                         }
 
-                        if (isSwipeToDeleteEnabled) {
+                        if (isSwipeToDeleteEnabled && dev.vxs.frostsoulx.BuildConfig.DEVICE != "tv") {
                             SwipeToDismissBox(
                                 state = dismissBoxState,
                                 backgroundContent = {},
@@ -1213,7 +1260,7 @@ fun LocalPlaylistScreen(
                                             ) {
                                                 {
                                                     menuState.dismiss()
-                                                    pickCoverLauncher.launch(arrayOf("image/*"))
+                                                    pickCoverLauncher.safeLaunch(arrayOf("image/*"), context)
                                                 }
                                             } else {
                                                 null
