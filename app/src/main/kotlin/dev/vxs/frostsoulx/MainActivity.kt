@@ -2276,6 +2276,16 @@ class MainActivity : ComponentActivity() {
                         showTvNowPlaying = false
                         playerBottomSheetState.collapseSoft()
                     },
+                    onOpenAlbum = { albumId ->
+                        showTvNowPlaying = false
+                        playerBottomSheetState.collapseSoft()
+                        navController.navigate("album/$albumId") { launchSingleTop = true }
+                    },
+                    onOpenArtist = { artistId ->
+                        showTvNowPlaying = false
+                        playerBottomSheetState.collapseSoft()
+                        navController.navigate("artist/$artistId") { launchSingleTop = true }
+                    },
                 )
             }
         }

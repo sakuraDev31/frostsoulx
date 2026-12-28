@@ -3636,7 +3636,7 @@ private fun derivePartnerGlowColor(primary: Color): Color {
     return Color(android.graphics.Color.HSVToColor(hsv))
 }
 
-private fun ensureDistinctGlowPair(primary: Color, secondary: Color): Color {
+internal fun ensureDistinctGlowPair(primary: Color, secondary: Color): Color {
     val r = secondary.red - primary.red
     val g = secondary.green - primary.green
     val b = secondary.blue - primary.blue
@@ -3774,7 +3774,7 @@ private fun glowSmoothStep(low: Float, high: Float, value: Float): Float {
 }
 
 @Composable
-private fun VinylFluidGlow(animated: Boolean, primary: State<Color>, secondary: State<Color>) {
+internal fun VinylFluidGlow(animated: Boolean, primary: State<Color>, secondary: State<Color>) {
     val mesh = remember { VinylGlowMesh() }
     val phase = remember { mutableFloatStateOf(0.15f) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -3830,7 +3830,7 @@ private val GradientBackgroundStyles: Set<PlayerBackgroundStyle> =
 private const val GlowTransitionDurationMs = 850
 
 /** Lift artwork pigments for OLED visibility; preserve hue and leave neutral artwork smoky. */
-private fun glowTone(color: Color): Color {
+internal fun glowTone(color: Color): Color {
     val hsv = FloatArray(3)
     android.graphics.Color.colorToHSV(color.toArgb(), hsv)
     if (hsv[1] > 0.10f) hsv[1] = (hsv[1] * 1.28f).coerceAtMost(0.96f)

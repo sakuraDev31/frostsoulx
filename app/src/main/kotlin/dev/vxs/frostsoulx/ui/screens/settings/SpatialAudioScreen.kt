@@ -113,6 +113,15 @@ fun SpatialAudioScreen(navController: NavController) {
     val artworkUrl = mediaMetadata?.thumbnailUrl
     val dynamicColorScheme = rememberSpatialColorScheme(artworkUrl)
 
+    if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") {
+        dev.vxs.frostsoulx.ui.player.tv.TvSpatialAudioContent(
+            accent = dynamicColorScheme.primary,
+            onDismiss = { navController.navigateUp() },
+            fullScreenBackdrop = true,
+        )
+        return
+    }
+
     // DataStore Preferences
     val preferences by context.dataStore.data.collectAsState(initial = null)
     var controls by remember { mutableStateOf(ImmersiveAudioRuntime.currentControls()) }
@@ -434,7 +443,7 @@ fun SpatialAudioScreen(navController: NavController) {
     }
 }
 
-private fun readSpatialControls(p: Preferences): ImmersiveControls = ImmersiveControls(
+internal fun readSpatialControls(p: Preferences): ImmersiveControls = ImmersiveControls(
     enabled = p[StereoSurroundEnabledKey] ?: false,
     intensity = p[StereoSurroundIntensityKey] ?: 0.5f,
     roomPreset = ImmersiveRoomPreset.fromNative(p[StereoSurroundRoomPresetKey] ?: 2),
@@ -455,7 +464,7 @@ private fun readSpatialControls(p: Preferences): ImmersiveControls = ImmersiveCo
     bassWidth = p[SpatialBassWidthKey] ?: 1f,
 ).sanitized()
 
-private fun writeSpatialControls(p: androidx.datastore.preferences.core.MutablePreferences, c: ImmersiveControls) {
+internal fun writeSpatialControls(p: androidx.datastore.preferences.core.MutablePreferences, c: ImmersiveControls) {
     p[StereoSurroundEnabledKey] = c.enabled
     p[StereoSurroundIntensityKey] = c.intensity
     p[StereoSurroundRoomPresetKey] = c.roomPreset.nativeValue
