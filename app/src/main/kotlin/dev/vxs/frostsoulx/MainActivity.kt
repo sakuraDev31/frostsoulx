@@ -2255,7 +2255,7 @@ class MainActivity : ComponentActivity() {
             onMiniPlayerPeekChanged = {},
             modifier = Modifier.zIndex(1f),
         )
-        AnimatedVisibility(
+        androidx.compose.animation.AnimatedVisibility(
             visible = isTvDevice && playerBottomSheetState.isExpanded && playerConnection != null,
             enter = fadeIn(tween(durationMillis = if (disableAnimations) 0 else 200)),
             exit = fadeOut(tween(durationMillis = if (disableAnimations) 0 else 160)),
