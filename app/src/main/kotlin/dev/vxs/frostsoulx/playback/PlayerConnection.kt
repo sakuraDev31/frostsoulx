@@ -126,6 +126,8 @@ class PlayerConnection(
     internal val isCanvasArtworkRefetching = _isCanvasArtworkRefetching.asStateFlow()
     private val _canvasArtworkUpdates = MutableSharedFlow<CanvasArtworkUpdate>(extraBufferCapacity = 1)
     internal val canvasArtworkUpdates = _canvasArtworkUpdates.asSharedFlow()
+    private val _tvPlayOpenEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    internal val tvPlayOpenEvents = _tvPlayOpenEvents.asSharedFlow()
 
     private var metadataExtractionJob: Job? = null
     private var playerReplacementJob: Job? = null
@@ -258,6 +260,7 @@ class PlayerConnection(
 
     fun playQueue(queue: Queue) {
         service.playQueue(queue)
+        _tvPlayOpenEvents.tryEmit(Unit)
     }
 
     fun startRadioSeamlessly() {

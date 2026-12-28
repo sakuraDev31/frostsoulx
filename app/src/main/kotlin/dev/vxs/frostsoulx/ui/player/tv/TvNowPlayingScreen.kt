@@ -10,11 +10,17 @@ package dev.vxs.frostsoulx.ui.player.tv
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -61,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -273,8 +280,18 @@ internal fun TvNowPlayingScreen(
     val morePillFocusRequester = remember { FocusRequester() }
     var lastOverlayPage by remember { mutableStateOf(TvPlayerOverlayPage.NONE) }
     var previousOverlay by remember { mutableStateOf(TvPlayerOverlayPage.NONE) }
+    // +1 = Next (slides right -> left), -1 = Previous (slides left -> right)
+    var discSlideDirection by remember { mutableIntStateOf(1) }
+    var lastQueueIndex by remember { mutableIntStateOf(currentMediaItemIndex) }
     val lyricsListState = rememberLazyListState()
     val queueListState = rememberLazyListState()
+
+    LaunchedEffect(currentMediaItemIndex) {
+        if (lastQueueIndex >= 0 && currentMediaItemIndex >= 0 && currentMediaItemIndex != lastQueueIndex) {
+            discSlideDirection = if (currentMediaItemIndex < lastQueueIndex) -1 else 1
+        }
+        lastQueueIndex = currentMediaItemIndex
+    }
 
     LaunchedEffect(Unit) {
         delay(80L)
@@ -437,19 +454,35 @@ internal fun TvNowPlayingScreen(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f, fill = false),
+                            .weight(1f, fill = false)
+                            .clipToBounds(),
                     ) {
-                        FSAlbumArt(
-                            artworkUrl = artworkUrl,
-                            title = title,
-                            isPlaying = isPlaying,
-                            compact = compact,
-                            palette = palette,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .sizeIn(maxWidth = vinylMaxSize, maxHeight = vinylMaxSize)
-                                .aspectRatio(1f),
-                        )
+                        AnimatedContent(
+                            targetState = Triple(currentTrackId, artworkUrl, title),
+                            transitionSpec = {
+                                val enterOffset: (Int) -> Int = { width -> if (discSlideDirection >= 0) width else -width }
+                                val exitOffset: (Int) -> Int = { width -> if (discSlideDirection >= 0) -width else width }
+                                (slideInHorizontally(tween(340), enterOffset) +
+                                    fadeIn(tween(240)) +
+                                    scaleIn(initialScale = 0.90f, animationSpec = tween(320))) togetherWith
+                                    (slideOutHorizontally(tween(320), exitOffset) +
+                                        fadeOut(tween(200)) +
+                                        scaleOut(targetScale = 0.90f, animationSpec = tween(280)))
+                            },
+                            label = "tv_vinyl_disc_swipe",
+                        ) { (_, discArtworkUrl, discTitle) ->
+                            FSAlbumArt(
+                                artworkUrl = discArtworkUrl,
+                                title = discTitle,
+                                isPlaying = isPlaying,
+                                compact = compact,
+                                palette = palette,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .sizeIn(maxWidth = vinylMaxSize, maxHeight = vinylMaxSize)
+                                    .aspectRatio(1f),
+                            )
+                        }
                     }
                     Spacer(Modifier.height(if (compact) 10.dp else 20.dp))
                     Row(
@@ -1003,7 +1036,10 @@ internal fun TvNowPlayingScreen(
                         accent = accent,
                         size = if (compact) 38.dp else 46.dp,
                         iconSize = if (compact) 20.dp else 24.dp,
-                        onClick = playerConnection::seekToPrevious,
+                        onClick = {
+                            discSlideDirection = -1
+                            playerConnection.seekToPrevious()
+                        },
                     )
                     TvIconCircleButton(
                         iconRes = if (isPlaying) R.drawable.pause else R.drawable.play,
@@ -1022,7 +1058,10 @@ internal fun TvNowPlayingScreen(
                         accent = accent,
                         size = if (compact) 38.dp else 46.dp,
                         iconSize = if (compact) 20.dp else 24.dp,
-                        onClick = playerConnection::seekToNext,
+                        onClick = {
+                            discSlideDirection = 1
+                            playerConnection.seekToNext()
+                        },
                     )
                     TvIconCircleButton(
                         iconRes = R.drawable.queue_music,

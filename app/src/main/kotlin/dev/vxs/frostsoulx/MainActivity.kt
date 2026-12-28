@@ -47,7 +47,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -1569,6 +1571,12 @@ class MainActivity : ComponentActivity() {
                                 showTvNowPlaying = true
                             }
                         }
+                        LaunchedEffect(isTvDevice, playerConnection) {
+                            if (!isTvDevice) return@LaunchedEffect
+                            playerConnection?.tvPlayOpenEvents?.collect {
+                                showTvNowPlaying = true
+                            }
+                        }
                         LaunchedEffect(isTvNowPlayingVisible) {
                             if (wasTvNowPlayingVisible && !isTvNowPlayingVisible) {
                                 delay(90)
@@ -2284,8 +2292,12 @@ class MainActivity : ComponentActivity() {
         )
         androidx.compose.animation.AnimatedVisibility(
             visible = isTvNowPlayingVisible,
-            enter = fadeIn(tween(durationMillis = if (disableAnimations) 0 else 200)),
-            exit = fadeOut(tween(durationMillis = if (disableAnimations) 0 else 160)),
+            enter =
+                slideInVertically(tween(durationMillis = if (disableAnimations) 0 else 280)) { it } +
+                    fadeIn(tween(durationMillis = if (disableAnimations) 0 else 220)),
+            exit =
+                slideOutVertically(tween(durationMillis = if (disableAnimations) 0 else 220)) { it } +
+                    fadeOut(tween(durationMillis = if (disableAnimations) 0 else 180)),
             modifier = Modifier.fillMaxSize().zIndex(30f),
         ) {
             playerConnection?.let { connection ->
