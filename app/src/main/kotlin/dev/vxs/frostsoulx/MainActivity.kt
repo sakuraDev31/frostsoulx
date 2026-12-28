@@ -1563,6 +1563,12 @@ class MainActivity : ComponentActivity() {
                         dev.vxs.frostsoulx.ui.component.LocalBottomSheetPageState provides bottomSheetPageState,
                         dev.vxs.frostsoulx.ui.component.LocalMenuState provides menuState,
                     ) {
+                        var showTvNowPlaying by rememberSaveable { mutableStateOf(false) }
+                        LaunchedEffect(isTvDevice, playerBottomSheetState.isExpandedOrExpanding) {
+                            if (isTvDevice && playerBottomSheetState.isExpandedOrExpanding) {
+                                showTvNowPlaying = true
+                            }
+                        }
                         Row {
                             AnimatedVisibility(
                                 visible = useRail && shouldShowNavigationBar,
@@ -1590,13 +1596,14 @@ class MainActivity : ComponentActivity() {
                                             },
                                         showNowPlayingButton =
                                             playerConnection?.mediaMetadata?.collectAsStateWithLifecycle()?.value != null,
-                                        nowPlayingSelected = playerBottomSheetState.isExpanded,
+                                        nowPlayingSelected = showTvNowPlaying || playerBottomSheetState.isExpanded,
                                         onOpenNowPlaying = {
-                                            playerBottomSheetState.expandSoft()
+                                            showTvNowPlaying = true
                                         },
                                         onItemClick = { screen ->
-                                            val wasPlayerActive = playerBottomSheetState.isExpanded
+                                            val wasPlayerActive = showTvNowPlaying || playerBottomSheetState.isExpanded
                                             if (wasPlayerActive) {
+                                                showTvNowPlaying = false
                                                 playerBottomSheetState.collapse(if (disableAnimations) snap() else spring())
                                             }
                                             val isSelected =
@@ -2257,7 +2264,7 @@ class MainActivity : ComponentActivity() {
             modifier = Modifier.zIndex(1f),
         )
         androidx.compose.animation.AnimatedVisibility(
-            visible = isTvDevice && playerBottomSheetState.isExpanded && playerConnection != null,
+            visible = isTvDevice && (showTvNowPlaying || playerBottomSheetState.isExpanded) && playerConnection != null,
             enter = fadeIn(tween(durationMillis = if (disableAnimations) 0 else 200)),
             exit = fadeOut(tween(durationMillis = if (disableAnimations) 0 else 160)),
             modifier = Modifier.fillMaxSize().zIndex(30f),
@@ -2265,7 +2272,10 @@ class MainActivity : ComponentActivity() {
             playerConnection?.let { connection ->
                 TvNowPlayingScreen(
                     playerConnection = connection,
-                    onDismiss = { playerBottomSheetState.collapseSoft() },
+                    onDismiss = {
+                        showTvNowPlaying = false
+                        playerBottomSheetState.collapseSoft()
+                    },
                 )
             }
         }
