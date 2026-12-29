@@ -160,7 +160,10 @@ private fun OnboardingMessage(
 ) {
     FSGlassCard(
         modifier = Modifier.widthIn(max = 420.dp).padding(24.dp),
-        contentPadding = PaddingValues(24.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            horizontal = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 48.dp else 24.dp,
+            vertical = 24.dp,
+        ),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             FSText(title, color = FrostSoulTheme.colors.onSurface, style = FrostSoulTheme.typography.title)

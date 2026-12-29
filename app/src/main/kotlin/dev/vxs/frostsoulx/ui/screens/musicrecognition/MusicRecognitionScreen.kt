@@ -584,7 +584,7 @@ private fun RecognitionErrorState(
         }
 
         Surface(
-            modifier = Modifier.widthIn(max = 560.dp),
+            modifier = Modifier.widthIn(max = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 840.dp else 560.dp),
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surfaceContainer,
         ) {

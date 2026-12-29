@@ -299,7 +299,7 @@ fun AodCustomizedScreen(navController: NavController) {
             ) {
                 AodPreviewCard(
                     settings = previewSettings,
-                    modifier = Modifier.padding(horizontal = 24.dp),
+                    modifier = Modifier.padding(horizontal = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 24.dp),
                 )
             }
 
@@ -384,7 +384,7 @@ fun AodCustomizedScreen(navController: NavController) {
                     cornerRadius = thumbnailCornerRadius,
                     shapeRotation = thumbnailShapeRotation,
                     onShapeSelected = onThumbnailShapeChange,
-                    modifier = Modifier.padding(horizontal = 24.dp),
+                    modifier = Modifier.padding(horizontal = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 24.dp),
                 )
             }
 

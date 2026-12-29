@@ -113,6 +113,7 @@ import dev.vxs.frostsoulx.ui.theme.CustomFontLoader
 import dev.vxs.frostsoulx.ui.theme.SpringFeedbackDefaults
 import dev.vxs.frostsoulx.ui.theme.springPressFeedback
 import dev.vxs.frostsoulx.ui.utils.backToMain
+import dev.vxs.frostsoulx.ui.utils.safeLaunch
 import dev.vxs.frostsoulx.utils.isLowRamDevice
 import dev.vxs.frostsoulx.utils.rememberEnumPreference
 import dev.vxs.frostsoulx.utils.rememberPreference
@@ -276,9 +277,9 @@ fun AppearanceSettings(navController: NavController) {
             onFontPreferenceChange(AppFontPreference.CUSTOM)
         }
     val pickCustomFont =
-        remember(customFontPickerLauncher) {
+        remember(customFontPickerLauncher, context) {
             {
-                customFontPickerLauncher.launch(CustomFontLoader.supportedMimeTypes)
+                customFontPickerLauncher.safeLaunch(CustomFontLoader.supportedMimeTypes, context)
             }
         }
     val onFontPreferenceSelected =

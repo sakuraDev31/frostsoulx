@@ -922,6 +922,17 @@ internal fun TvMoreOptionsOverlay(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 TvGlassActionCard(
+                    iconRes = R.drawable.auto_awesome,
+                    title = "AOD Mode",
+                    subtitle = "Open full-screen ambient lyrics display",
+                    accent = accent,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        onDismiss()
+                        playerConnection.aodModeEnabled.value = true
+                    },
+                )
+                TvGlassActionCard(
                     iconRes = R.drawable.expand_more,
                     title = "Minimize Player",
                     subtitle = "Return to Home / Navigation",
@@ -932,7 +943,6 @@ internal fun TvMoreOptionsOverlay(
                         onMinimizePlayer()
                     },
                 )
-                Spacer(Modifier.weight(1f))
             }
         }
     }

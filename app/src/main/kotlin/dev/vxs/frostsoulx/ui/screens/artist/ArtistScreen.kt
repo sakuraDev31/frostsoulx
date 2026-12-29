@@ -316,7 +316,10 @@ fun ArtistScreen(
             state = lazyListState,
             contentPadding =
                 PaddingValues(
-                    bottom = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding(),
+                    start = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 0.dp,
+                    end = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 0.dp,
+                    bottom = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding() +
+                        if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 24.dp else 0.dp,
                 ),
         ) {
             if (artistPage == null && !showLocal) {
@@ -1148,10 +1151,10 @@ private const val ArtistOverflowMenuItemCount = 3
 private const val ArtistHeroArtworkSizePx = 1200
 private const val ArtistReleaseArtworkSizePx = 320
 private val ArtistHeroArtworkSizeBuckets = listOf(ArtistHeroArtworkSizePx)
-private val ArtistHeroMinHeight = 560.dp
-private val ArtistHorizontalPadding = 24.dp
-private val ArtistContentMaxWidth = 720.dp
-private val ArtistReleaseArtworkSize = 112.dp
+private val ArtistHeroMinHeight = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 380.dp else 560.dp
+private val ArtistHorizontalPadding = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 24.dp
+private val ArtistContentMaxWidth = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 1200.dp else 720.dp
+private val ArtistReleaseArtworkSize = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 160.dp else 112.dp
 private const val ArtistStatSeparator = "  •  "
 
 @Immutable

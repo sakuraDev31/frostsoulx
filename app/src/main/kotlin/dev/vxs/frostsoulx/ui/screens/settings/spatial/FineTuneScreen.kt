@@ -93,6 +93,7 @@ import dev.vxs.frostsoulx.playback.ImmersiveRoomPreset
 import dev.vxs.frostsoulx.playback.WavImpulseResponse
 import dev.vxs.frostsoulx.playback.defaultAndroidDescription
 import dev.vxs.frostsoulx.playback.defaultDeviceDescription
+import dev.vxs.frostsoulx.ui.utils.safeLaunch
 import dev.vxs.frostsoulx.utils.dataStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -565,7 +566,7 @@ fun FineTuneScreen(
                                 OutlinedButton(
                                     onClick = {
                                         irError = null
-                                        irPicker.launch(arrayOf("audio/*", "application/octet-stream"))
+                                        irPicker.safeLaunch(arrayOf("audio/*", "application/octet-stream"), context)
                                     },
                                     shape = SpatialAudioTokens.PillShape,
                                     border = BorderStroke(SpatialAudioTokens.StrokeHairline, MaterialTheme.colorScheme.outlineVariant),

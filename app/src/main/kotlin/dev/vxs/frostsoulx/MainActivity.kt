@@ -2098,6 +2098,13 @@ class MainActivity : ComponentActivity() {
                                             modifier =
                                                 Modifier
                                                     .focusRequester(searchBarFocusRequester)
+                                                    .then(
+                                                        if (isTvDevice) {
+                                                            Modifier.focusProperties { canFocus = !isTvNowPlayingVisible }
+                                                        } else {
+                                                            Modifier
+                                                        },
+                                                    )
                                                     .let { with(this@BoxWithConstraints) { it.align(Alignment.TopCenter) } },
                                             focusRequester = searchBarFocusRequester,
                                             leftFocusRequester = tvRailFocusRequester,
@@ -2330,6 +2337,13 @@ class MainActivity : ComponentActivity() {
                                                 Modifier
                                                     .align(Alignment.BottomEnd)
                                                     .zIndex(12f)
+                                                    .then(
+                                                        if (isTvDevice) {
+                                                            Modifier.focusProperties { canFocus = !isTvNowPlayingVisible }
+                                                        } else {
+                                                            Modifier
+                                                        },
+                                                    )
                                                     .padding(
                                                         end = NavigationBarHorizontalPadding + 4.dp,
                                                         bottom = homeOverflowFabBottomPadding,

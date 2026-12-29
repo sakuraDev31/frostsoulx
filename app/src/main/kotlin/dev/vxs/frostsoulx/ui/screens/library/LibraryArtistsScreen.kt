@@ -141,12 +141,12 @@ fun LibraryArtistsScreen(
         indicatorOffset = LibraryPullToRefreshIndicatorOffset,
     ) {
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+            columns = GridCells.Fixed(if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 4 else 2),
             contentPadding =
                 PaddingValues(
-                    start = 24.dp,
+                    start = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 24.dp,
                     top = LibraryHeaderContentPadding,
-                    end = 24.dp,
+                    end = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 24.dp,
                     bottom = playerAwareBottomPadding,
                 ),
             horizontalArrangement = Arrangement.spacedBy(12.dp),

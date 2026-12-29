@@ -57,6 +57,7 @@ import dev.vxs.frostsoulx.playback.ImmersiveAudioPreset
 import dev.vxs.frostsoulx.playback.ImmersiveAudioRuntime
 import dev.vxs.frostsoulx.playback.ImmersiveControls
 import dev.vxs.frostsoulx.playback.WavImpulseResponse
+import dev.vxs.frostsoulx.ui.utils.safeLaunch
 import dev.vxs.frostsoulx.utils.dataStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -190,7 +191,7 @@ fun PresetsTab(
 
                     OutlinedButton(
                         onClick = {
-                            irPickerLauncher.launch(arrayOf("audio/*", "application/octet-stream"))
+                            irPickerLauncher.safeLaunch(arrayOf("audio/*", "application/octet-stream"), context)
                         },
                         shape = SpatialAudioTokens.PillShape,
                         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
@@ -240,7 +241,7 @@ fun PresetsTab(
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(
                             onClick = {
-                                irPickerLauncher.launch(arrayOf("audio/*", "application/octet-stream"))
+                                irPickerLauncher.safeLaunch(arrayOf("audio/*", "application/octet-stream"), context)
                             },
                         ) {
                             Icon(

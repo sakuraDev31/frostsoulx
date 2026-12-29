@@ -451,10 +451,15 @@ fun LibraryPlaylistsScreen(
             // Main Content
             if (isGridView) {
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = playerAwareBottomPadding),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    columns = GridCells.Fixed(if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 4 else 2),
+                    contentPadding =
+                        PaddingValues(
+                            start = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 24.dp,
+                            end = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 24.dp,
+                            bottom = playerAwareBottomPadding,
+                        ),
+                    horizontalArrangement = Arrangement.spacedBy(if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 20.dp else 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 22.dp else 16.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     items(
@@ -501,6 +506,7 @@ fun LibraryPlaylistsScreen(
                         key = { _, playlist -> playlist.id },
                         contentType = { _, _ -> "playlist_list" },
                     ) { _, playlist ->
+                        val isTv = dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv"
                         ReorderableItem(
                             state = reorderableState,
                             key = playlist.id,
@@ -513,33 +519,79 @@ fun LibraryPlaylistsScreen(
                                     Modifier
                                 },
                         ) {
-                            PlaylistListCard(
-                                playlist = playlist,
-                                onClick = {
-                                    openPlaylist(navController, playlist)
-                                },
-                                onPlay = {
-                                    playerConnection?.let { conn ->
-                                        coroutineScope.launch {
-                                            database.playlistSongs(playlist.id).firstOrNull()?.let { songs ->
-                                                if (songs.isNotEmpty()) {
-                                                    conn.playQueue(ListQueue(items = songs.map { it.song.toMediaItem() }))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Box(modifier = Modifier.weight(1f)) {
+                                    PlaylistListCard(
+                                        playlist = playlist,
+                                        onClick = {
+                                            openPlaylist(navController, playlist)
+                                        },
+                                        onPlay = {
+                                            playerConnection?.let { conn ->
+                                                coroutineScope.launch {
+                                                    database.playlistSongs(playlist.id).firstOrNull()?.let { songs ->
+                                                        if (songs.isNotEmpty()) {
+                                                            conn.playQueue(ListQueue(items = songs.map { it.song.toMediaItem() }))
+                                                        }
+                                                    }
                                                 }
                                             }
+                                        },
+                                        onMenuClick = {
+                                            menuState.show {
+                                                triggerPlaylistMenu(playlist, coroutineScope, menuState)
+                                            }
+                                        },
+                                        showDragHandle = showDragHandles && !isTv,
+                                        dragHandleModifier =
+                                            Modifier
+                                                .draggableHandle()
+                                                .graphicsLayer { alpha = 0.99f },
+                                    )
+                                }
+                                if (showDragHandles && isTv) {
+                                    val mutableIndex = mutablePlaylists.indexOfFirst { it.id == playlist.id }
+                                    if (mutableIndex > 0) {
+                                        androidx.compose.material3.IconButton(
+                                            onClick = {
+                                                mutablePlaylists.move(mutableIndex, mutableIndex - 1)
+                                                viewModel.updateCustomPlaylistOrder(
+                                                    mergeVisiblePlaylistOrder(
+                                                        currentOrder = playlists,
+                                                        visibleOrder = mutablePlaylists,
+                                                    ),
+                                                )
+                                            },
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.arrow_upward),
+                                                contentDescription = "Move up",
+                                            )
                                         }
                                     }
-                                },
-                                onMenuClick = {
-                                    menuState.show {
-                                        triggerPlaylistMenu(playlist, coroutineScope, menuState)
+                                    if (mutableIndex in 0 until mutablePlaylists.lastIndex) {
+                                        androidx.compose.material3.IconButton(
+                                            onClick = {
+                                                mutablePlaylists.move(mutableIndex, mutableIndex + 1)
+                                                viewModel.updateCustomPlaylistOrder(
+                                                    mergeVisiblePlaylistOrder(
+                                                        currentOrder = playlists,
+                                                        visibleOrder = mutablePlaylists,
+                                                    ),
+                                                )
+                                            },
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.arrow_downward),
+                                                contentDescription = "Move down",
+                                            )
+                                        }
                                     }
-                                },
-                                showDragHandle = showDragHandles,
-                                dragHandleModifier =
-                                    Modifier
-                                        .draggableHandle()
-                                        .graphicsLayer { alpha = 0.99f },
-                            )
+                                }
+                            }
                         }
                     }
                 }

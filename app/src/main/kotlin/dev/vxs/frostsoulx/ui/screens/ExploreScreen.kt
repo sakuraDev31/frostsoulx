@@ -126,7 +126,7 @@ fun ExploreScreen(
 
                         LazyHorizontalGrid(
                             rows = GridCells.Fixed(4),
-                            contentPadding = PaddingValues(start = 4.dp),
+                            contentPadding = PaddingValues(start = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 4.dp),
                             modifier =
                                 Modifier
                                     .fillMaxWidth()

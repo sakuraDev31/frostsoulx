@@ -68,8 +68,16 @@ fun AccountScreen(
     val selectedContentType by viewModel.selectedContentType.collectAsState()
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = GridThumbnailHeight + 24.dp),
-        contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
+        columns = GridCells.Adaptive(minSize = GridThumbnailHeight + if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 68.dp else 24.dp),
+        contentPadding =
+            LocalPlayerAwareWindowInsets.current.asPaddingValues().let { base ->
+                androidx.compose.foundation.layout.PaddingValues(
+                    start = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 0.dp,
+                    end = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 0.dp,
+                    top = base.calculateTopPadding(),
+                    bottom = base.calculateBottomPadding() + if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 24.dp else 0.dp,
+                )
+            },
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             ChipsRow(

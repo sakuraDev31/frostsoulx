@@ -800,15 +800,46 @@ private fun LyricsProviderOrderDialog(
                                 color = contentColor,
                                 modifier = Modifier.weight(1f),
                             )
-                            Icon(
-                                painter = painterResource(R.drawable.drag_handle),
-                                contentDescription = null,
-                                tint = contentColor.copy(alpha = 0.6f),
-                                modifier =
-                                    Modifier
-                                        .size(20.dp)
-                                        .draggableHandle(),
-                            )
+                            if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") {
+                                if (index > 0) {
+                                    androidx.compose.material3.IconButton(
+                                        onClick = {
+                                            val item = providers.removeAt(index)
+                                            providers.add(index - 1, item)
+                                        },
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.arrow_upward),
+                                            contentDescription = "Move up",
+                                            tint = contentColor,
+                                        )
+                                    }
+                                }
+                                if (index < providers.lastIndex) {
+                                    androidx.compose.material3.IconButton(
+                                        onClick = {
+                                            val item = providers.removeAt(index)
+                                            providers.add(index + 1, item)
+                                        },
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.arrow_downward),
+                                            contentDescription = "Move down",
+                                            tint = contentColor,
+                                        )
+                                    }
+                                }
+                            } else {
+                                Icon(
+                                    painter = painterResource(R.drawable.drag_handle),
+                                    contentDescription = null,
+                                    tint = contentColor.copy(alpha = 0.6f),
+                                    modifier =
+                                        Modifier
+                                            .size(20.dp)
+                                            .draggableHandle(),
+                                )
+                            }
                         }
                     }
                 }

@@ -676,7 +676,11 @@ private fun LocalHistoryFeed(
                         WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
                     ),
                 ),
-        contentPadding = PaddingValues(bottom = 112.dp),
+        contentPadding = PaddingValues(
+            start = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 0.dp,
+            end = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 0.dp,
+            bottom = 112.dp,
+        ),
     ) {
         item("history_overview") {
             headerContent()
@@ -813,7 +817,11 @@ private fun RemoteHistoryFeed(
                         WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
                     ),
                 ),
-        contentPadding = PaddingValues(bottom = 112.dp),
+        contentPadding = PaddingValues(
+            start = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 0.dp,
+            end = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 0.dp,
+            bottom = 112.dp,
+        ),
     ) {
         item("history_overview") {
             headerContent()

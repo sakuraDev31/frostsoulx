@@ -444,7 +444,7 @@ fun AodPlayerScreen(
     val textAlign = textAlignment.toTextAlign()
 
     BackHandler(enabled = true) {
-        if (isLocked) {
+        if (isLocked && dev.vxs.frostsoulx.BuildConfig.DEVICE != "tv") {
             resetInteraction()
         } else {
             onExit()

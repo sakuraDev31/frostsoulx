@@ -187,9 +187,13 @@ fun ChartsScreen(
                 LazyColumn(
                     state = lazyListState,
                     contentPadding =
-                        LocalPlayerAwareWindowInsets.current
-                            .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
-                            .asPaddingValues(),
+                        PaddingValues(
+                            start = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 0.dp,
+                            end = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 0.dp,
+                            top = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateTopPadding(),
+                            bottom = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding() +
+                                if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 24.dp else 0.dp,
+                        ),
                 ) {
                     chartsPage?.sections?.filter { it.title != "Top music videos" }?.forEach { section ->
                         item {

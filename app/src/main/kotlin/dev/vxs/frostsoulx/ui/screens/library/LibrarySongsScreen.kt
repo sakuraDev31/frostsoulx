@@ -318,7 +318,12 @@ fun LibrarySongsScreen(
             LazyColumn(
                 state = lazyListState,
                 // Issue 2: use player-aware window insets for bottom padding
-                contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = playerAwareBottomPadding),
+                contentPadding =
+                    PaddingValues(
+                        start = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 24.dp,
+                        end = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 24.dp,
+                        bottom = playerAwareBottomPadding,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {

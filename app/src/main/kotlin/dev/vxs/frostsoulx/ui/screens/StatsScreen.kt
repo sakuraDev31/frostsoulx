@@ -289,7 +289,15 @@ fun StatsScreen(
                 contentPadding =
                     LocalPlayerAwareWindowInsets.current
                         .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
-                        .asPaddingValues(),
+                        .asPaddingValues()
+                        .let { base ->
+                            PaddingValues(
+                                start = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 0.dp,
+                                end = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 0.dp,
+                                top = base.calculateTopPadding(),
+                                bottom = base.calculateBottomPadding() + if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 24.dp else 0.dp,
+                            )
+                        },
                 modifier =
                     Modifier
                         .widthIn(max = 1040.dp)

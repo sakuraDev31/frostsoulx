@@ -371,9 +371,14 @@ fun LibraryAlbumsScreen(
             if (isGridView) {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(4), // 4-column albums grid
-                    contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = playerAwareBottomPadding),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    contentPadding =
+                        PaddingValues(
+                            start = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 24.dp,
+                            end = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 24.dp,
+                            bottom = playerAwareBottomPadding,
+                        ),
+                    horizontalArrangement = Arrangement.spacedBy(if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 18.dp else 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 24.dp else 16.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     // Featured Album spotlight card span all 4 columns

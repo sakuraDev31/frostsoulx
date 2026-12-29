@@ -231,7 +231,10 @@ fun AlbumScreen(
             state = lazyListState,
             contentPadding =
                 PaddingValues(
-                    bottom = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding(),
+                    start = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 0.dp,
+                    end = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 0.dp,
+                    bottom = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding() +
+                        if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 24.dp else 0.dp,
                 ),
         ) {
             val albumWithSongs = albumWithSongs

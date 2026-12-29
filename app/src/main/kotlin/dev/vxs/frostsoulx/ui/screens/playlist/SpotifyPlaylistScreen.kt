@@ -328,11 +328,14 @@ fun SpotifyPlaylistScreen(
             state = lazyListState,
             contentPadding =
                 PaddingValues(
+                    start = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 0.dp,
+                    end = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 0.dp,
                     bottom =
                         LocalPlayerAwareWindowInsets.current
                             .union(WindowInsets.ime)
                             .asPaddingValues()
-                            .calculateBottomPadding(),
+                            .calculateBottomPadding() +
+                            if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 24.dp else 0.dp,
                 ),
             modifier =
                 Modifier

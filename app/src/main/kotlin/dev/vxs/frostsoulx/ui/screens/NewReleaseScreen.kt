@@ -143,7 +143,7 @@ fun NewReleaseScreen(
             when (state) {
                 NewReleaseUiState.Loading -> {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = GridThumbnailHeight + 24.dp),
+                        columns = GridCells.Adaptive(minSize = GridThumbnailHeight + if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 68.dp else 24.dp),
                         contentPadding = paddingValues,
                         modifier = Modifier.fillMaxSize(),
                     ) {
@@ -309,7 +309,7 @@ private fun NewReleaseGridContent(
         }
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = GridThumbnailHeight + 24.dp),
+        columns = GridCells.Adaptive(minSize = GridThumbnailHeight + if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 68.dp else 24.dp),
         contentPadding = paddingValues,
         modifier = Modifier.fillMaxSize(),
     ) {

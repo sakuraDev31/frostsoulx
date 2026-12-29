@@ -9,6 +9,7 @@ package dev.vxs.frostsoulx.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -64,8 +65,16 @@ fun BrowseScreen(
     val coroutineScope = rememberCoroutineScope()
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = GridThumbnailHeight + 24.dp),
-        contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
+        columns = GridCells.Adaptive(minSize = GridThumbnailHeight + if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 68.dp else 24.dp),
+        contentPadding =
+            LocalPlayerAwareWindowInsets.current.asPaddingValues().let { base ->
+                PaddingValues(
+                    start = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 0.dp,
+                    end = if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 36.dp else 0.dp,
+                    top = base.calculateTopPadding(),
+                    bottom = base.calculateBottomPadding() + if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") 24.dp else 0.dp,
+                )
+            },
     ) {
         items?.let { items ->
             items(
