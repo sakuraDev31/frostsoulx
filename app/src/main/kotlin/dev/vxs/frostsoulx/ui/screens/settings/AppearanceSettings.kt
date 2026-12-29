@@ -510,7 +510,7 @@ fun AppearanceSettings(navController: NavController) {
                         title = { Text(stringResource(R.string.custom_font)) },
                         description = customFontDescription,
                         icon = { Icon(painterResource(R.drawable.text_fields), null) },
-                        onClick = pickCustomFont,
+                        onClick = { pickCustomFont() },
                     )
                 }
             }
