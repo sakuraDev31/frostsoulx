@@ -382,10 +382,12 @@ internal fun TvNowPlayingScreen(
         val subtitleSp = if (compact) 13.sp else 17.sp
         val artMaxSize = if (compact) 220.dp else 390.dp
 
-        // Pre-blurred ~64px artwork backdrop with crossfade and dark gradient scrim (no live blur/haze)
+        // Full-screen artwork: Modifier.blur(60.dp) on API 31+, cached ~64px ImageBlurUtils blur below API 31.
         TvBlurredBackdrop(
             artworkUrl = artworkUrl,
             darkScrimAlpha = 0.54f,
+            useRealtimeBlurOnApi31 = true,
+            realtimeBlurRadius = TvStyleTokens.NowPlayingBlurRadius,
         )
 
         Column(

@@ -8,6 +8,7 @@
 package dev.vxs.frostsoulx.ui.component
 
 import android.graphics.Bitmap
+import android.os.Build
 import android.util.LruCache
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
@@ -25,6 +26,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -32,7 +35,9 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import coil3.imageLoader
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
@@ -53,6 +58,9 @@ object TvStyleTokens {
     val BaseDark = Color(0xFF07080C)
     const val BackdropDecodePx = 64
     const val BackdropBlurRadius = 10f
+    val NowPlayingBlurRadius: Dp = 60.dp
+    /** Set to true if live RenderEffect blur stutters on target Android 12+ TV hardware. */
+    const val ForceCachedBackdropBlur = false
     const val FocusScale = 1.08f
 }
 
@@ -144,7 +152,12 @@ fun rememberTvBlurredArtwork(
 /**
  * Full-screen cinematic blurred artwork backdrop for Smart TV.
  * Crossfades smoothly on track or focus change with a dark gradient scrim for crisp contrast.
- * Uses pre-blurred ~64px bitmaps only — never Modifier.blur or Haze.
+ *
+ * When [useRealtimeBlurOnApi31] is true and running on API 31+ (unless
+ * [TvStyleTokens.ForceCachedBackdropBlur] is enabled), only the static artwork image layer uses
+ * [Modifier.blur] with [realtimeBlurRadius] — never text, lists, animations, or panels on top.
+ * On API < 31 (or when cached mode is active), decodes a ~64px copy once with [ImageBlurUtils]
+ * off the main thread and caches it in memory.
  */
 @Composable
 fun TvBlurredBackdrop(
@@ -153,26 +166,56 @@ fun TvBlurredBackdrop(
     darkScrimAlpha: Float = 0.62f,
     baseColor: Color = TvStyleTokens.BaseDark,
     blurRadius: Float = TvStyleTokens.BackdropBlurRadius,
+    useRealtimeBlurOnApi31: Boolean = false,
+    realtimeBlurRadius: Dp = TvStyleTokens.NowPlayingBlurRadius,
 ) {
-    val blurredBitmap = rememberTvBlurredArtwork(artworkUrl = artworkUrl, blurRadius = blurRadius)
-    val imageKey = artworkUrl?.takeIf { it.isNotBlank() } to (blurredBitmap != null)
+    val normalizedUrl = artworkUrl?.takeIf { it.isNotBlank() }
+    val useLiveBlur =
+        useRealtimeBlurOnApi31 &&
+            !TvStyleTokens.ForceCachedBackdropBlur &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     Box(modifier = modifier.fillMaxSize().background(baseColor)) {
-        Crossfade(
-            targetState = imageKey to blurredBitmap,
-            animationSpec = tween(durationMillis = 480),
-            label = "tv_blurred_backdrop",
-            modifier = Modifier.fillMaxSize(),
-        ) { (_, bmp) ->
-            if (bmp != null) {
-                Image(
-                    bitmap = bmp.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Box(modifier = Modifier.fillMaxSize().background(baseColor))
+        if (useLiveBlur) {
+            Crossfade(
+                targetState = normalizedUrl,
+                animationSpec = tween(durationMillis = 480),
+                label = "tv_live_blurred_backdrop",
+                modifier = Modifier.fillMaxSize(),
+            ) { url ->
+                if (url != null) {
+                    AsyncImage(
+                        model = url,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .blur(realtimeBlurRadius, BlurredEdgeTreatment.Rectangle),
+                    )
+                } else {
+                    Box(modifier = Modifier.fillMaxSize().background(baseColor))
+                }
+            }
+        } else {
+            val blurredBitmap = rememberTvBlurredArtwork(artworkUrl = normalizedUrl, blurRadius = blurRadius)
+            val imageKey = normalizedUrl to (blurredBitmap != null)
+            Crossfade(
+                targetState = imageKey to blurredBitmap,
+                animationSpec = tween(durationMillis = 480),
+                label = "tv_blurred_backdrop",
+                modifier = Modifier.fillMaxSize(),
+            ) { (_, bmp) ->
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Box(modifier = Modifier.fillMaxSize().background(baseColor))
+                }
             }
         }
         // Rich dark gradient scrim keeps foreground typography and focused artwork legible.
