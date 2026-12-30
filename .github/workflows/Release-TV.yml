@@ -56,16 +56,34 @@ jobs:
           CANVAS_BEARER_TOKEN: ${{ secrets.CANVAS_BEARER_TOKEN }}
           EXTRACTOR_BEARER: ${{ secrets.EXTRACTOR_BEARER }}
 
+      - name: Sign APK
+        uses: ilharp/sign-android-release@v2.0.0
+        with:
+          releaseDir: app/build/outputs/apk/gmsTvArm64/release/
+          signingKey: ${{ secrets.KEYSTORE }}
+          keyAlias: ${{ secrets.KEY_ALIAS }}
+          keyStorePassword: ${{ secrets.KEYSTORE_PASSWORD }}
+          keyPassword: ${{ secrets.KEY_PASSWORD }}
+          buildToolsVersion: 35.0.0
+
+      - name: Stage signed APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SIGNED_APK=$(find "app/build/outputs/apk/gmsTvArm64/release" -maxdepth 1 -type f -name "*-signed.apk" | head -n 1)
+          if [ -z "${SIGNED_APK:-}" ]; then
+            echo "Signed APK not found."
+            exit 1
+          fi
+          mkdir -p "app/build/outputs/apk/gmsTvArm64/release/out"
+          mv "$SIGNED_APK" "app/build/outputs/apk/gmsTvArm64/release/out/app-gms-tv-arm64-release.apk"
+
       - name: Upload TV arm64 Release APK
         uses: actions/upload-artifact@v7
         with:
           name: FrostSoulX-TV-arm64-release
-          path: |
-            app/build/outputs/apk/gmsTvArm64/release/*.apk
-            app/build/outputs/apk/gms/tv/arm64/release/*.apk
-            app/build/outputs/apk/tv/arm64/release/*.apk
-            app/build/outputs/apk/tvArm64/release/*.apk
-          if-no-files-found: warn
+          path: app/build/outputs/apk/gmsTvArm64/release/out/app-gms-tv-arm64-release.apk
+          if-no-files-found: error
 
   build_tv_universal:
     name: Build TV Release APK (universal)
@@ -103,13 +121,31 @@ jobs:
           CANVAS_BEARER_TOKEN: ${{ secrets.CANVAS_BEARER_TOKEN }}
           EXTRACTOR_BEARER: ${{ secrets.EXTRACTOR_BEARER }}
 
+      - name: Sign APK
+        uses: ilharp/sign-android-release@v2.0.0
+        with:
+          releaseDir: app/build/outputs/apk/gmsTvUniversal/release/
+          signingKey: ${{ secrets.KEYSTORE }}
+          keyAlias: ${{ secrets.KEY_ALIAS }}
+          keyStorePassword: ${{ secrets.KEYSTORE_PASSWORD }}
+          keyPassword: ${{ secrets.KEY_PASSWORD }}
+          buildToolsVersion: 35.0.0
+
+      - name: Stage signed APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SIGNED_APK=$(find "app/build/outputs/apk/gmsTvUniversal/release" -maxdepth 1 -type f -name "*-signed.apk" | head -n 1)
+          if [ -z "${SIGNED_APK:-}" ]; then
+            echo "Signed APK not found."
+            exit 1
+          fi
+          mkdir -p "app/build/outputs/apk/gmsTvUniversal/release/out"
+          mv "$SIGNED_APK" "app/build/outputs/apk/gmsTvUniversal/release/out/app-gms-tv-universal-release.apk"
+
       - name: Upload TV universal Release APK
         uses: actions/upload-artifact@v7
         with:
           name: FrostSoulX-TV-universal-release
-          path: |
-            app/build/outputs/apk/gmsTvUniversal/release/*.apk
-            app/build/outputs/apk/gms/tv/universal/release/*.apk
-            app/build/outputs/apk/tv/universal/release/*.apk
-            app/build/outputs/apk/tvUniversal/release/*.apk
-          if-no-files-found: warn
+          path: app/build/outputs/apk/gmsTvUniversal/release/out/app-gms-tv-universal-release.apk
+          if-no-files-found: error
