@@ -510,25 +510,33 @@ fun AodPlayerScreen(
             .background(Color.Black),
     ) {
         // Full-screen blurred artwork stays behind every foreground element.
-        if (!mediaMetadata.thumbnailUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = mediaMetadata.thumbnailUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().blur(35.dp).alpha(0.64f),
-
+        if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") {
+            dev.vxs.frostsoulx.ui.component.TvBlurredBackdrop(
+                artworkUrl = mediaMetadata.thumbnailUrl,
+                darkScrimAlpha = 0.78f,
+                baseColor = Color.Black,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            if (!mediaMetadata.thumbnailUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = mediaMetadata.thumbnailUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().blur(35.dp).alpha(0.64f),
+                )
+            }
+            Box(
+                modifier = Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 0.30f),
+                        0.48f to Color.Black.copy(alpha = 0.42f),
+                        0.80f to Color.Black.copy(alpha = 0.48f),
+                        1f to Color.Black.copy(alpha = 0.52f),
+                    ),
+                ),
             )
         }
-        Box(
-            modifier = Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.30f),
-                    0.48f to Color.Black.copy(alpha = 0.42f),
-                    0.80f to Color.Black.copy(alpha = 0.48f),
-                    1f to Color.Black.copy(alpha = 0.52f),
-                ),
-            ),
-        )
 
         BoxWithConstraints(
             modifier = Modifier

@@ -12,7 +12,8 @@ import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -69,6 +70,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -77,7 +80,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -115,11 +117,9 @@ import dev.vxs.frostsoulx.models.MediaMetadata
 import dev.vxs.frostsoulx.models.toMediaMetadata
 import dev.vxs.frostsoulx.playback.PlayerConnection
 import dev.vxs.frostsoulx.playback.queues.YouTubeQueue
-import dev.vxs.frostsoulx.ui.player.frostsoul.FSAlbumArt
-import dev.vxs.frostsoulx.ui.player.frostsoul.VinylFluidGlow
-import dev.vxs.frostsoulx.ui.player.frostsoul.ensureDistinctGlowPair
-import dev.vxs.frostsoulx.ui.player.frostsoul.glowTone
-import dev.vxs.frostsoulx.ui.player.frostsoul.rememberFrostSoulPalette
+import dev.vxs.frostsoulx.ui.component.TvBlurredBackdrop
+import dev.vxs.frostsoulx.ui.component.TvStyleTokens
+import dev.vxs.frostsoulx.ui.component.rememberTvAccentColor
 import dev.vxs.frostsoulx.utils.rememberPreference
 import dev.vxs.frostsoulx.viewmodels.LyricsMenuViewModel
 import kotlinx.coroutines.Dispatchers
@@ -363,69 +363,29 @@ internal fun TvNowPlayingScreen(
         }.orEmpty()
     }
 
-    // FrostSoulX animated fluid glow palette from current artwork
-    val palette = rememberFrostSoulPalette(artworkUrl)
-    val glowPrimaryTarget = remember(palette) { glowTone(palette.artworkPrimary) }
-    val glowSecondaryTarget = remember(palette, glowPrimaryTarget) {
-        ensureDistinctGlowPair(glowPrimaryTarget, glowTone(palette.artworkSecondary))
-    }
-    val glowPrimary = animateColorAsState(
-        targetValue = glowPrimaryTarget,
-        animationSpec = tween(850),
-        label = "tv_glow_primary",
-    )
-    val glowSecondary = animateColorAsState(
-        targetValue = glowSecondaryTarget,
-        animationSpec = tween(850),
-        label = "tv_glow_secondary",
-    )
-    val accent = remember(palette) {
-        lerp(palette.artworkPrimary, Color(0xFFFF4D5A), 0.18f).copy(alpha = 1f)
-    }
-    val baseTint = remember(palette) {
-        Brush.verticalGradient(
-            listOf(
-                lerp(Color(0xFF0A0B0E), palette.artworkPrimary, 0.24f),
-                lerp(Color(0xFF06070A), palette.artworkPrimary, 0.16f),
-                lerp(Color(0xFF07080A), palette.artworkSecondary, 0.20f),
-            ),
-        )
-    }
+    // Single artwork-derived accent color with guaranteed readable contrast on dark TV surfaces
+    val accent = rememberTvAccentColor(artworkUrl)
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .focusGroup()
-            .background(baseTint),
+            .background(TvStyleTokens.BaseDark),
     ) {
         val compact = maxHeight < 520.dp
-        val hPad = if (compact) 20.dp else 44.dp
-        val vPad = if (compact) 12.dp else 28.dp
-        val colGap = if (compact) 20.dp else 42.dp
-        val activeLyricSp = if (compact) 19.sp else 27.sp
-        val inactiveLyricSp = if (compact) 14.sp else 21.sp
-        val titleSp = if (compact) 20.sp else 30.sp
+        val hPad = if (compact) 24.dp else 48.dp
+        val vPad = if (compact) 14.dp else 28.dp
+        val colGap = if (compact) 24.dp else 52.dp
+        val activeLyricSp = if (compact) 22.sp else 32.sp
+        val inactiveLyricSp = if (compact) 15.sp else 22.sp
+        val titleSp = if (compact) 22.sp else 32.sp
         val subtitleSp = if (compact) 13.sp else 17.sp
-        val vinylMaxSize = if (compact) 210.dp else 360.dp
+        val artMaxSize = if (compact) 220.dp else 390.dp
 
-        // Animated FrostSoulX fluid glow mesh behind the entire TV player
-        VinylFluidGlow(
-            animated = isPlaying,
-            primary = glowPrimary,
-            secondary = glowSecondary,
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color(0x6606070B),
-                            Color(0x4D06070B),
-                            Color(0x9906070B),
-                        ),
-                    ),
-                ),
+        // Pre-blurred ~64px artwork backdrop with crossfade and dark gradient scrim (no live blur/haze)
+        TvBlurredBackdrop(
+            artworkUrl = artworkUrl,
+            darkScrimAlpha = 0.54f,
         )
 
         Column(
@@ -434,7 +394,7 @@ internal fun TvNowPlayingScreen(
                 .focusProperties { canFocus = activeOverlay == TvPlayerOverlayPage.NONE }
                 .padding(horizontal = hPad, vertical = vPad),
         ) {
-            // Main 2-column content area
+            // Main 2-column content area: large artwork left, big synced lyrics right
             Row(
                 horizontalArrangement = Arrangement.spacedBy(colGap),
                 verticalAlignment = Alignment.CenterVertically,
@@ -442,12 +402,12 @@ internal fun TvNowPlayingScreen(
                     .weight(1f)
                     .fillMaxWidth(),
             ) {
-                // Left column: vinyl turntable deck + accent bar + title/artist + codec badges
+                // Left column: large clean 16dp rounded artwork + title, artist & subtle codec badges
                 Column(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.Start,
                     modifier = Modifier
-                        .weight(0.37f)
+                        .weight(0.38f)
                         .fillMaxHeight(),
                 ) {
                     Box(
@@ -464,83 +424,67 @@ internal fun TvNowPlayingScreen(
                                 val exitOffset: (Int) -> Int = { width -> if (discSlideDirection >= 0) -width else width }
                                 (slideInHorizontally(tween(340), enterOffset) +
                                     fadeIn(tween(240)) +
-                                    scaleIn(initialScale = 0.90f, animationSpec = tween(320))) togetherWith
+                                    scaleIn(initialScale = 0.92f, animationSpec = tween(320))) togetherWith
                                     (slideOutHorizontally(tween(320), exitOffset) +
                                         fadeOut(tween(200)) +
-                                        scaleOut(targetScale = 0.90f, animationSpec = tween(280)))
+                                        scaleOut(targetScale = 0.92f, animationSpec = tween(280)))
                             },
-                            label = "tv_vinyl_disc_swipe",
-                        ) { (_, discArtworkUrl, discTitle) ->
-                            FSAlbumArt(
-                                artworkUrl = discArtworkUrl,
-                                title = discTitle,
-                                isPlaying = isPlaying,
-                                compact = compact,
-                                palette = palette,
+                            label = "tv_artwork_swipe",
+                        ) { (_, artUrl, artTitle) ->
+                            Box(
+                                contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .sizeIn(maxWidth = vinylMaxSize, maxHeight = vinylMaxSize)
-                                    .aspectRatio(1f),
-                            )
+                                    .sizeIn(maxWidth = artMaxSize, maxHeight = artMaxSize)
+                                    .aspectRatio(1f)
+                                    .shadow(elevation = 24.dp, shape = TvStyleTokens.PanelShape, clip = false)
+                                    .clip(TvStyleTokens.PanelShape)
+                                    .background(Color(0xFF151821)),
+                            ) {
+                                AsyncImage(
+                                    model = artUrl,
+                                    contentDescription = artTitle,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
                         }
                     }
-                    Spacer(Modifier.height(if (compact) 10.dp else 20.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(3.5.dp)
-                                .height(if (compact) 40.dp else 54.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(accent),
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = title,
-                                color = Color.White,
-                                fontSize = titleSp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = artist,
-                                color = Color.White.copy(alpha = 0.74f),
-                                fontSize = subtitleSp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                    Spacer(Modifier.height(if (compact) 12.dp else 22.dp))
+                    Text(
+                        text = title,
+                        color = Color.White,
+                        fontSize = titleSp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = artist,
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = subtitleSp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     if (codecBadges.isNotEmpty()) {
-                        Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(start = 15.dp),
-                        ) {
+                        Spacer(Modifier.height(if (compact) 8.dp else 12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             codecBadges.forEachIndexed { idx, badge ->
                                 Text(
                                     text = badge,
-                                    color = if (idx == 0) Color.White else Color.White.copy(alpha = 0.85f),
+                                    color = if (idx == 0) Color(0xFF07080C) else Color.White.copy(alpha = 0.78f),
                                     fontSize = if (compact) 9.sp else 11.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = 0.4.sp,
+                                    letterSpacing = 0.5.sp,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
                                         .background(
                                             if (idx == 0) {
-                                                accent.copy(alpha = 0.56f)
+                                                accent.copy(alpha = 0.90f)
                                             } else {
-                                                Color.White.copy(alpha = 0.13f)
+                                                Color.White.copy(alpha = 0.12f)
                                             },
-                                        )
-                                        .border(
-                                            width = 1.dp,
-                                            color = if (idx == 0) accent.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.16f),
-                                            shape = RoundedCornerShape(6.dp),
                                         )
                                         .padding(horizontal = if (compact) 7.dp else 9.dp, vertical = 3.dp),
                                 )
@@ -549,37 +493,31 @@ internal fun TvNowPlayingScreen(
                     }
                 }
 
-                // Right column: frosted segmented tab pill bar + Lyrics / Similar & Info / Playing / Up Next
+                // Right column: minimal borderless tab row + big synced lyrics / info / queue
                 Column(
                     modifier = Modifier
-                        .weight(0.63f)
+                        .weight(0.62f)
                         .fillMaxHeight(),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = if (compact) 8.dp else 16.dp),
                     ) {
-                        Spacer(Modifier.width(if (compact) 36.dp else 44.dp))
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .weight(1f, fill = false)
-                                .horizontalScroll(rememberScrollState())
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(Color.White.copy(alpha = 0.10f))
-                                .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(999.dp))
-                                .padding(4.dp),
+                                .horizontalScroll(rememberScrollState()),
                         ) {
                             TvGlassPillButton(
                                 label = "Lyrics",
                                 selectedLight = activeTab == 0,
                                 accent = accent,
                                 fontSize = if (compact) 12.sp else 13.sp,
-                                horizontalPadding = if (compact) 14.dp else 20.dp,
+                                horizontalPadding = if (compact) 14.dp else 18.dp,
                                 verticalPadding = if (compact) 6.dp else 8.dp,
                                 onClick = { activeTab = 0 },
                             )
@@ -588,7 +526,7 @@ internal fun TvNowPlayingScreen(
                                 selectedLight = activeTab == 1,
                                 accent = accent,
                                 fontSize = if (compact) 12.sp else 13.sp,
-                                horizontalPadding = if (compact) 12.dp else 18.dp,
+                                horizontalPadding = if (compact) 12.dp else 16.dp,
                                 verticalPadding = if (compact) 6.dp else 8.dp,
                                 onClick = { activeTab = 1 },
                             )
@@ -630,7 +568,7 @@ internal fun TvNowPlayingScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxWidth()
-                                        .padding(horizontal = 8.dp),
+                                        .padding(horizontal = 4.dp),
                                 ) {
                                     Text(
                                         text = "No synced lyrics for this track",
@@ -641,8 +579,8 @@ internal fun TvNowPlayingScreen(
                             } else {
                                 LazyColumn(
                                     state = lyricsListState,
-                                    contentPadding = PaddingValues(top = 6.dp, bottom = if (compact) 24.dp else 56.dp),
-                                    verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 16.dp),
+                                    contentPadding = PaddingValues(top = 8.dp, bottom = if (compact) 28.dp else 64.dp),
+                                    verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 20.dp),
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxWidth()
@@ -652,7 +590,7 @@ internal fun TvNowPlayingScreen(
                                             drawRect(
                                                 brush = Brush.verticalGradient(
                                                     0f to Color.White,
-                                                    0.78f to Color.White,
+                                                    0.76f to Color.White,
                                                     1f to Color.Transparent,
                                                 ),
                                                 blendMode = BlendMode.DstIn,
@@ -671,34 +609,17 @@ internal fun TvNowPlayingScreen(
                                         if (isActive) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(14.dp),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .clip(RoundedCornerShape(999.dp))
-                                                    .background(
-                                                        Brush.horizontalGradient(
-                                                            listOf(
-                                                                accent.copy(alpha = 0.55f),
-                                                                Color.White.copy(alpha = 0.16f),
-                                                            ),
-                                                        ),
-                                                        RoundedCornerShape(999.dp),
-                                                    )
-                                                    .border(
-                                                        width = 1.dp,
-                                                        color = Color.White.copy(alpha = 0.28f),
-                                                        shape = RoundedCornerShape(999.dp),
-                                                    )
-                                                    .padding(
-                                                        horizontal = if (compact) 16.dp else 22.dp,
-                                                        vertical = if (compact) 9.dp else 13.dp,
-                                                    ),
+                                                    .padding(vertical = 2.dp),
                                             ) {
-                                                Icon(
-                                                    painter = painterResource(R.drawable.graphic_eq),
-                                                    contentDescription = null,
-                                                    tint = accent,
-                                                    modifier = Modifier.size(if (compact) 18.dp else 22.dp),
+                                                Box(
+                                                    modifier = Modifier
+                                                        .width(4.dp)
+                                                        .height(if (compact) 28.dp else 38.dp)
+                                                        .clip(RoundedCornerShape(2.dp))
+                                                        .background(accent),
                                                 )
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Text(
@@ -706,36 +627,35 @@ internal fun TvNowPlayingScreen(
                                                         color = Color.White,
                                                         fontSize = activeLyricSp,
                                                         fontWeight = FontWeight.Bold,
-                                                        lineHeight = activeLyricSp * 1.2f,
+                                                        lineHeight = activeLyricSp * 1.18f,
                                                     )
                                                     if (!subLine.isNullOrBlank()) {
+                                                        Spacer(Modifier.height(2.dp))
                                                         Text(
                                                             text = subLine,
-                                                            color = Color.White.copy(alpha = 0.80f),
-                                                            fontSize = (activeLyricSp.value * 0.62f).sp,
-                                                            lineHeight = (activeLyricSp.value * 0.78f).sp,
+                                                            color = accent.copy(alpha = 0.88f),
+                                                            fontSize = (activeLyricSp.value * 0.56f).sp,
+                                                            lineHeight = (activeLyricSp.value * 0.72f).sp,
                                                         )
                                                     }
                                                 }
                                             }
                                         } else {
                                             Column(
-                                                modifier = Modifier.padding(
-                                                    horizontal = if (compact) 16.dp else 22.dp,
-                                                ),
+                                                modifier = Modifier.padding(start = 18.dp, end = 8.dp),
                                             ) {
                                                 Text(
                                                     text = line.text,
-                                                    color = Color.White.copy(alpha = 0.44f),
+                                                    color = Color.White.copy(alpha = 0.38f),
                                                     fontSize = inactiveLyricSp,
                                                     fontWeight = FontWeight.Medium,
-                                                    lineHeight = inactiveLyricSp * 1.28f,
+                                                    lineHeight = inactiveLyricSp * 1.26f,
                                                 )
                                                 if (!subLine.isNullOrBlank()) {
                                                     Text(
                                                         text = subLine,
-                                                        color = Color.White.copy(alpha = 0.28f),
-                                                        fontSize = (inactiveLyricSp.value * 0.68f).sp,
+                                                        color = Color.White.copy(alpha = 0.24f),
+                                                        fontSize = (inactiveLyricSp.value * 0.65f).sp,
                                                     )
                                                 }
                                             }
@@ -915,31 +835,14 @@ internal fun TvNowPlayingScreen(
 
             Spacer(Modifier.height(if (compact) 8.dp else 18.dp))
 
-            // Bottom floating frosted glass control dock (matches mockup layout)
+            // Bottom controls: slim seekbar, centered primary transport, small secondary actions below (no box/border)
             val safeDuration = durationMs.coerceAtLeast(1L)
             val progress = (positionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
             Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(if (compact) 20.dp else 26.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.14f),
-                                Color.White.copy(alpha = 0.08f),
-                            ),
-                        ),
-                        RoundedCornerShape(if (compact) 20.dp else 26.dp),
-                    )
-                    .border(
-                        width = 1.dp,
-                        color = Color.White.copy(alpha = 0.18f),
-                        shape = RoundedCornerShape(if (compact) 20.dp else 26.dp),
-                    )
-                    .padding(
-                        horizontal = if (compact) 14.dp else 22.dp,
-                        vertical = if (compact) 8.dp else 12.dp,
-                    ),
+                    .padding(horizontal = if (compact) 8.dp else 16.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -948,7 +851,7 @@ internal fun TvNowPlayingScreen(
                 ) {
                     Text(
                         text = formatTvClock(positionMs),
-                        color = Color.White.copy(alpha = 0.80f),
+                        color = Color.White.copy(alpha = 0.72f),
                         fontSize = if (compact) 11.sp else 13.sp,
                         modifier = Modifier.width(if (compact) 38.dp else 44.dp),
                     )
@@ -963,12 +866,12 @@ internal fun TvNowPlayingScreen(
                         },
                         colors = SliderDefaults.colors(
                             thumbColor = Color.White,
-                            activeTrackColor = Color.White,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.24f),
+                            activeTrackColor = accent,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.22f),
                         ),
                         modifier = Modifier
                             .weight(1f)
-                            .height(if (compact) 22.dp else 28.dp)
+                            .height(if (compact) 20.dp else 26.dp)
                             .onKeyEvent { event ->
                                 if (durationMs <= 0L) return@onKeyEvent false
                                 val isLeft = event.key == Key(KEYCODE_DPAD_LEFT.toLong())
@@ -985,20 +888,19 @@ internal fun TvNowPlayingScreen(
                     )
                     Text(
                         text = formatTvClock(durationMs),
-                        color = Color.White.copy(alpha = 0.80f),
+                        color = Color.White.copy(alpha = 0.72f),
                         fontSize = if (compact) 11.sp else 13.sp,
                         modifier = Modifier.width(if (compact) 38.dp else 44.dp),
                     )
                 }
 
-                Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
+                Spacer(Modifier.height(if (compact) 6.dp else 10.dp))
 
+                // Centered primary transport row
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 14.dp else 22.dp),
                 ) {
-                    // Left transport cluster
                     TvIconCircleButton(
                         iconRes = when {
                             repeatMode == Player.REPEAT_MODE_ONE -> R.drawable.repeat_one
@@ -1008,8 +910,8 @@ internal fun TvNowPlayingScreen(
                         contentDescription = "Cycle loop and shuffle",
                         active = repeatMode != Player.REPEAT_MODE_OFF || shuffleEnabled,
                         accent = accent,
-                        size = if (compact) 36.dp else 44.dp,
-                        iconSize = if (compact) 18.dp else 22.dp,
+                        size = if (compact) 38.dp else 46.dp,
+                        iconSize = if (compact) 19.dp else 22.dp,
                         onClick = {
                             when {
                                 shuffleEnabled -> {
@@ -1034,8 +936,8 @@ internal fun TvNowPlayingScreen(
                         contentDescription = "Previous track",
                         enabled = canSkipPrevious,
                         accent = accent,
-                        size = if (compact) 38.dp else 46.dp,
-                        iconSize = if (compact) 20.dp else 24.dp,
+                        size = if (compact) 42.dp else 52.dp,
+                        iconSize = if (compact) 22.dp else 26.dp,
                         onClick = {
                             discSlideDirection = -1
                             playerConnection.seekToPrevious()
@@ -1046,8 +948,8 @@ internal fun TvNowPlayingScreen(
                         contentDescription = if (isPlaying) "Pause" else "Play",
                         primary = true,
                         accent = accent,
-                        size = if (compact) 46.dp else 56.dp,
-                        iconSize = if (compact) 24.dp else 30.dp,
+                        size = if (compact) 52.dp else 64.dp,
+                        iconSize = if (compact) 28.dp else 34.dp,
                         modifier = Modifier.focusRequester(playPauseFocusRequester),
                         onClick = { playerConnection.player.togglePlayPause() },
                     )
@@ -1056,8 +958,8 @@ internal fun TvNowPlayingScreen(
                         contentDescription = "Next track",
                         enabled = canSkipNext,
                         accent = accent,
-                        size = if (compact) 38.dp else 46.dp,
-                        iconSize = if (compact) 20.dp else 24.dp,
+                        size = if (compact) 42.dp else 52.dp,
+                        iconSize = if (compact) 22.dp else 26.dp,
                         onClick = {
                             discSlideDirection = 1
                             playerConnection.seekToNext()
@@ -1068,90 +970,90 @@ internal fun TvNowPlayingScreen(
                         contentDescription = "Show queue",
                         active = activeTab == 2 || activeTab == 3,
                         accent = accent,
-                        size = if (compact) 36.dp else 44.dp,
-                        iconSize = if (compact) 18.dp else 22.dp,
+                        size = if (compact) 38.dp else 46.dp,
+                        iconSize = if (compact) 19.dp else 22.dp,
                         onClick = { activeTab = if (activeTab == 2) 3 else 2 },
                     )
+                }
 
-                    Spacer(Modifier.weight(1f))
+                Spacer(Modifier.height(if (compact) 6.dp else 10.dp))
 
-                    // Right shortcut pill cluster
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    ) {
-                        TvGlassPillButton(
-                            label = "Spatial Audio",
-                            iconRes = R.drawable.spatial_audio_ring,
-                            active = spatialEnabled,
-                            accent = accent,
-                            fontSize = if (compact) 11.sp else 13.sp,
-                            horizontalPadding = if (compact) 10.dp else 14.dp,
-                            verticalPadding = if (compact) 6.dp else 8.dp,
-                            iconSize = if (compact) 14.dp else 16.dp,
-                            modifier = Modifier.focusRequester(spatialPillFocusRequester),
-                            onClick = { activeOverlay = TvPlayerOverlayPage.SPATIAL },
-                        )
-                        TvGlassPillButton(
-                            label = if (isLiked) "Liked" else "Like",
-                            iconRes = if (isLiked) R.drawable.favorite else R.drawable.favorite_border,
-                            active = isLiked,
-                            accent = Color(0xFFFF4D5A),
-                            fontSize = if (compact) 11.sp else 13.sp,
-                            horizontalPadding = if (compact) 10.dp else 14.dp,
-                            verticalPadding = if (compact) 6.dp else 8.dp,
-                            iconSize = if (compact) 14.dp else 16.dp,
-                            onClick = playerConnection::toggleLike,
-                        )
-                        TvGlassPillButton(
-                            label = sleepTimerLabel?.let { "Sleep $it" } ?: "Sleep Timer",
-                            iconRes = R.drawable.bedtime,
-                            active = sleepTimerLabel != null,
-                            accent = accent,
-                            fontSize = if (compact) 11.sp else 13.sp,
-                            horizontalPadding = if (compact) 10.dp else 14.dp,
-                            verticalPadding = if (compact) 6.dp else 8.dp,
-                            iconSize = if (compact) 14.dp else 16.dp,
-                            modifier = Modifier.focusRequester(sleepPillFocusRequester),
-                            onClick = { activeOverlay = TvPlayerOverlayPage.SLEEP_TIMER },
-                        )
-                        TvGlassPillButton(
-                            label = if (currentLyricsOffsetMs == 0L) "Offset" else "%+dms".format(currentLyricsOffsetMs),
-                            iconRes = R.drawable.sync,
-                            active = currentLyricsOffsetMs != 0L,
-                            accent = accent,
-                            fontSize = if (compact) 11.sp else 13.sp,
-                            horizontalPadding = if (compact) 10.dp else 14.dp,
-                            verticalPadding = if (compact) 6.dp else 8.dp,
-                            iconSize = if (compact) 14.dp else 16.dp,
-                            modifier = Modifier.focusRequester(offsetPillFocusRequester),
-                            onClick = { activeOverlay = TvPlayerOverlayPage.LYRICS_OFFSET },
-                        )
-                        TvGlassPillButton(
-                            label = "Translate",
-                            iconRes = R.drawable.translate,
-                            active = showTranslation || showRomanization,
-                            accent = accent,
-                            fontSize = if (compact) 11.sp else 13.sp,
-                            horizontalPadding = if (compact) 10.dp else 14.dp,
-                            verticalPadding = if (compact) 6.dp else 8.dp,
-                            iconSize = if (compact) 14.dp else 16.dp,
-                            modifier = Modifier.focusRequester(translatePillFocusRequester),
-                            onClick = { activeOverlay = TvPlayerOverlayPage.TRANSLATE },
-                        )
-                        TvGlassPillButton(
-                            label = "More",
-                            iconRes = R.drawable.more_horiz,
-                            accent = accent,
-                            fontSize = if (compact) 11.sp else 13.sp,
-                            horizontalPadding = if (compact) 10.dp else 14.dp,
-                            verticalPadding = if (compact) 6.dp else 8.dp,
-                            iconSize = if (compact) 14.dp else 16.dp,
-                            modifier = Modifier.focusRequester(morePillFocusRequester),
-                            onClick = { activeOverlay = TvPlayerOverlayPage.MORE_OPTIONS },
-                        )
-                    }
+                // Small secondary action pills centered underneath
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                ) {
+                    TvGlassPillButton(
+                        label = "Spatial Audio",
+                        iconRes = R.drawable.spatial_audio_ring,
+                        active = spatialEnabled,
+                        accent = accent,
+                        fontSize = if (compact) 10.sp else 12.sp,
+                        horizontalPadding = if (compact) 10.dp else 12.dp,
+                        verticalPadding = if (compact) 5.dp else 6.dp,
+                        iconSize = if (compact) 13.dp else 15.dp,
+                        modifier = Modifier.focusRequester(spatialPillFocusRequester),
+                        onClick = { activeOverlay = TvPlayerOverlayPage.SPATIAL },
+                    )
+                    TvGlassPillButton(
+                        label = if (isLiked) "Liked" else "Like",
+                        iconRes = if (isLiked) R.drawable.favorite else R.drawable.favorite_border,
+                        active = isLiked,
+                        accent = Color(0xFFFF4D5A),
+                        fontSize = if (compact) 10.sp else 12.sp,
+                        horizontalPadding = if (compact) 10.dp else 12.dp,
+                        verticalPadding = if (compact) 5.dp else 6.dp,
+                        iconSize = if (compact) 13.dp else 15.dp,
+                        onClick = playerConnection::toggleLike,
+                    )
+                    TvGlassPillButton(
+                        label = sleepTimerLabel?.let { "Sleep $it" } ?: "Sleep Timer",
+                        iconRes = R.drawable.bedtime,
+                        active = sleepTimerLabel != null,
+                        accent = accent,
+                        fontSize = if (compact) 10.sp else 12.sp,
+                        horizontalPadding = if (compact) 10.dp else 12.dp,
+                        verticalPadding = if (compact) 5.dp else 6.dp,
+                        iconSize = if (compact) 13.dp else 15.dp,
+                        modifier = Modifier.focusRequester(sleepPillFocusRequester),
+                        onClick = { activeOverlay = TvPlayerOverlayPage.SLEEP_TIMER },
+                    )
+                    TvGlassPillButton(
+                        label = if (currentLyricsOffsetMs == 0L) "Offset" else "%+dms".format(currentLyricsOffsetMs),
+                        iconRes = R.drawable.sync,
+                        active = currentLyricsOffsetMs != 0L,
+                        accent = accent,
+                        fontSize = if (compact) 10.sp else 12.sp,
+                        horizontalPadding = if (compact) 10.dp else 12.dp,
+                        verticalPadding = if (compact) 5.dp else 6.dp,
+                        iconSize = if (compact) 13.dp else 15.dp,
+                        modifier = Modifier.focusRequester(offsetPillFocusRequester),
+                        onClick = { activeOverlay = TvPlayerOverlayPage.LYRICS_OFFSET },
+                    )
+                    TvGlassPillButton(
+                        label = "Translate",
+                        iconRes = R.drawable.translate,
+                        active = showTranslation || showRomanization,
+                        accent = accent,
+                        fontSize = if (compact) 10.sp else 12.sp,
+                        horizontalPadding = if (compact) 10.dp else 12.dp,
+                        verticalPadding = if (compact) 5.dp else 6.dp,
+                        iconSize = if (compact) 13.dp else 15.dp,
+                        modifier = Modifier.focusRequester(translatePillFocusRequester),
+                        onClick = { activeOverlay = TvPlayerOverlayPage.TRANSLATE },
+                    )
+                    TvGlassPillButton(
+                        label = "More",
+                        iconRes = R.drawable.more_horiz,
+                        accent = accent,
+                        fontSize = if (compact) 10.sp else 12.sp,
+                        horizontalPadding = if (compact) 10.dp else 12.dp,
+                        verticalPadding = if (compact) 5.dp else 6.dp,
+                        iconSize = if (compact) 13.dp else 15.dp,
+                        modifier = Modifier.focusRequester(morePillFocusRequester),
+                        onClick = { activeOverlay = TvPlayerOverlayPage.MORE_OPTIONS },
+                    )
                 }
             }
         }
@@ -1247,9 +1149,8 @@ private fun TvInfoChipCard(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.08f))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+            .clip(TvStyleTokens.PanelShape)
+            .background(TvStyleTokens.PanelColor, TvStyleTokens.PanelShape)
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         Text(
@@ -1283,28 +1184,30 @@ private fun TvQueueRow(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused = interactionSource.collectIsFocusedAsState().value
-    val shape = RoundedCornerShape(14.dp)
+    val scale by animateFloatAsState(
+        targetValue = if (focused) 1.02f else 1f,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 360f),
+        label = "tv_queue_row_scale",
+    )
+    val shape = TvStyleTokens.PanelShape
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .scale(scale)
             .clip(shape)
             .background(
                 when {
-                    focused -> Color.White.copy(alpha = 0.20f)
-                    isCurrent -> accent.copy(alpha = 0.24f)
-                    else -> Color.White.copy(alpha = 0.06f)
+                    focused -> Color.White.copy(alpha = 0.18f)
+                    isCurrent -> accent.copy(alpha = 0.22f)
+                    else -> TvStyleTokens.PanelColor.copy(alpha = 0.45f)
                 },
                 shape,
             )
             .border(
-                width = if (focused) 2.dp else if (isCurrent) 1.dp else 0.dp,
-                color = when {
-                    focused -> Color.White
-                    isCurrent -> accent.copy(alpha = 0.72f)
-                    else -> Color.Transparent
-                },
+                width = if (focused) 2.5.dp else 0.dp,
+                color = if (focused) Color.White else Color.Transparent,
                 shape = shape,
             )
             .clickable(

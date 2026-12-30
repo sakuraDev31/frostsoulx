@@ -97,12 +97,13 @@ import dev.vxs.frostsoulx.ui.premium.PremiumTopBar
 /** Shared Material 3 surface container and unmuted theme wrapper for Settings and all sub-settings screens. */
 @Composable
 fun FrostSoulSettingsPage(content: @Composable () -> Unit) {
+    val isTv = dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv"
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background,
+        color = if (isTv) Color.Black.copy(alpha = 0.28f) else MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
-        if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") {
+        if (isTv) {
             Box(
                 contentAlignment = Alignment.TopCenter,
                 modifier = Modifier.fillMaxSize(),

@@ -393,7 +393,7 @@ private fun BackgroundPreviewPane(
                     modifier =
                         Modifier
                             .matchParentSize()
-                            .blur(blur.dp),
+                            .then(if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") Modifier else Modifier.blur(blur.dp)),
                     contentScale = ContentScale.Crop,
                     colorFilter = colorFilter,
                 )

@@ -153,11 +153,12 @@ fun ArchiveTuneTheme(
             colorScheme = colorScheme,
             typography = typography,
         ) {
+            val isTv = dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv"
             val springIndication = rememberSpringFeedbackIndication(
                 config = springConfig,
                 darkTheme = darkTheme,
-                isTvMode = dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv",
-                focusBorderColor = colorScheme.primary,
+                isTvMode = isTv,
+                focusBorderColor = if (isTv) Color.White else colorScheme.primary,
             )
             CompositionLocalProvider(LocalIndication provides springIndication) {
                 FrostSoulDesignSystem(

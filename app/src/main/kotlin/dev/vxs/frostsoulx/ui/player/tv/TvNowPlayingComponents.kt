@@ -39,7 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -54,6 +53,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.vxs.frostsoulx.ui.component.TvStyleTokens
 
 internal fun formatTvClock(durationMs: Long): String {
     val totalSeconds = (durationMs.coerceAtLeast(0L) / 1_000L).toInt()
@@ -78,29 +78,27 @@ internal fun TvIconCircleButton(
     val interactionSource = remember { MutableInteractionSource() }
     val focused = interactionSource.collectIsFocusedAsState().value
     val scale by animateFloatAsState(
-        targetValue = if (focused) 1.12f else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 380f),
+        targetValue = if (focused) TvStyleTokens.FocusScale else 1f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 360f),
         label = "tv_icon_scale",
     )
     val bgColor by animateColorAsState(
         targetValue = when {
-            primary -> if (focused) Color.White else Color.White.copy(alpha = 0.16f)
-            focused -> Color.White.copy(alpha = 0.24f)
-            active -> accent.copy(alpha = 0.26f)
-            else -> Color.White.copy(alpha = 0.08f)
+            primary -> if (focused) Color.White else Color.White.copy(alpha = 0.92f)
+            focused -> Color.White.copy(alpha = 0.22f)
+            active -> accent.copy(alpha = 0.24f)
+            else -> Color.Transparent
         },
         label = "tv_icon_bg",
     )
     val borderColor = when {
         focused -> Color.White
-        primary -> Color.White.copy(alpha = 0.85f)
-        active -> accent.copy(alpha = 0.82f)
-        else -> Color.White.copy(alpha = 0.16f)
+        else -> Color.Transparent
     }
     val tint = when {
-        primary -> if (focused) Color(0xFF0A0C10) else Color.White
-        !enabled -> Color.White.copy(alpha = 0.30f)
-        active -> Color.White
+        primary -> Color(0xFF07080C)
+        !enabled -> Color.White.copy(alpha = 0.28f)
+        active -> accent
         else -> Color.White.copy(alpha = 0.90f)
     }
 
@@ -112,7 +110,7 @@ internal fun TvIconCircleButton(
             .clip(CircleShape)
             .background(bgColor, CircleShape)
             .border(
-                width = if (focused || primary) 2.dp else 1.dp,
+                width = if (focused) 2.5.dp else 0.dp,
                 color = borderColor,
                 shape = CircleShape,
             )
@@ -151,36 +149,27 @@ internal fun TvGlassPillButton(
     val interactionSource = remember { MutableInteractionSource() }
     val focused = interactionSource.collectIsFocusedAsState().value
     val scale by animateFloatAsState(
-        targetValue = if (focused) 1.05f else 1f,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 400f),
+        targetValue = if (focused) TvStyleTokens.FocusScale else 1f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 360f),
         label = "tv_pill_scale",
     )
-    val shape = RoundedCornerShape(999.dp)
-    val bgBrush = when {
-        selectedLight -> Brush.horizontalGradient(
-            listOf(Color.White.copy(alpha = 0.94f), Color.White.copy(alpha = 0.80f)),
-        )
-        focused -> Brush.horizontalGradient(
-            listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.18f)),
-        )
-        active -> Brush.horizontalGradient(
-            listOf(accent.copy(alpha = 0.44f), accent.copy(alpha = 0.22f)),
-        )
-        else -> Brush.horizontalGradient(
-            listOf(Color.White.copy(alpha = 0.13f), Color.White.copy(alpha = 0.08f)),
-        )
-    }
-    val borderColor = when {
-        focused -> Color.White
-        selectedLight -> Color.White.copy(alpha = 0.95f)
-        active -> accent.copy(alpha = 0.85f)
-        else -> Color.White.copy(alpha = 0.18f)
-    }
+    val shape = TvStyleTokens.PanelShape
+    val bgColor by animateColorAsState(
+        targetValue = when {
+            selectedLight -> Color.White.copy(alpha = 0.92f)
+            focused -> Color.White.copy(alpha = 0.22f)
+            active -> accent.copy(alpha = 0.24f)
+            else -> TvStyleTokens.PanelColor.copy(alpha = 0.48f)
+        },
+        label = "tv_pill_bg",
+    )
+    val borderColor = if (focused) Color.White else Color.Transparent
     val contentColor = when {
-        selectedLight -> accent
-        !enabled -> Color.White.copy(alpha = 0.36f)
-        focused || active -> Color.White
-        else -> Color.White.copy(alpha = 0.86f)
+        selectedLight -> Color(0xFF07080C)
+        !enabled -> Color.White.copy(alpha = 0.34f)
+        focused -> Color.White
+        active -> accent
+        else -> Color.White.copy(alpha = 0.80f)
     }
 
     Row(
@@ -189,9 +178,9 @@ internal fun TvGlassPillButton(
         modifier = modifier
             .scale(scale)
             .clip(shape)
-            .background(bgBrush, shape)
+            .background(bgColor, shape)
             .border(
-                width = if (focused) 2.dp else 1.dp,
+                width = if (focused) 2.5.dp else 0.dp,
                 color = borderColor,
                 shape = shape,
             )
@@ -238,24 +227,20 @@ internal fun TvGlassActionCard(
     val interactionSource = remember { MutableInteractionSource() }
     val focused = interactionSource.collectIsFocusedAsState().value
     val scale by animateFloatAsState(
-        targetValue = if (focused) 1.03f else 1f,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = 400f),
+        targetValue = if (focused) TvStyleTokens.FocusScale else 1f,
+        animationSpec = spring(dampingRatio = 0.80f, stiffness = 360f),
         label = "tv_card_scale",
     )
-    val shape = RoundedCornerShape(16.dp)
+    val shape = TvStyleTokens.PanelShape
     val bgColor by animateColorAsState(
         targetValue = when {
-            focused -> Color.White.copy(alpha = 0.22f)
-            active -> accent.copy(alpha = 0.26f)
-            else -> Color.White.copy(alpha = 0.08f)
+            focused -> Color.White.copy(alpha = 0.20f)
+            active -> accent.copy(alpha = 0.20f)
+            else -> TvStyleTokens.PanelColor
         },
         label = "tv_card_bg",
     )
-    val borderColor = when {
-        focused -> Color.White
-        active -> accent.copy(alpha = 0.80f)
-        else -> Color.White.copy(alpha = 0.14f)
-    }
+    val borderColor = if (focused) Color.White else Color.Transparent
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -265,7 +250,7 @@ internal fun TvGlassActionCard(
             .clip(shape)
             .background(bgColor, shape)
             .border(
-                width = if (focused) 2.dp else 1.dp,
+                width = if (focused) 2.5.dp else 0.dp,
                 color = borderColor,
                 shape = shape,
             )
@@ -276,19 +261,19 @@ internal fun TvGlassActionCard(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 13.dp),
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(38.dp)
                 .clip(CircleShape)
-                .background(if (active || focused) accent.copy(alpha = 0.34f) else Color.White.copy(alpha = 0.10f)),
+                .background(if (active || focused) accent.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.08f)),
         ) {
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = null,
-                tint = if (enabled) Color.White else Color.White.copy(alpha = 0.36f),
+                tint = if (enabled) (if (active) accent else Color.White) else Color.White.copy(alpha = 0.36f),
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -304,7 +289,7 @@ internal fun TvGlassActionCard(
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
-                    color = Color.White.copy(alpha = if (enabled) 0.68f else 0.30f),
+                    color = Color.White.copy(alpha = if (enabled) 0.65f else 0.30f),
                     fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -314,12 +299,12 @@ internal fun TvGlassActionCard(
         if (!trailingBadge.isNullOrBlank()) {
             Text(
                 text = trailingBadge,
-                color = if (active) Color.White else accent,
+                color = if (active) Color(0xFF07080C) else accent,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .background(if (active) accent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.12f))
+                    .background(if (active) accent else Color.White.copy(alpha = 0.10f))
                     .padding(horizontal = 8.dp, vertical = 3.dp),
             )
         }
@@ -340,7 +325,7 @@ internal fun TvDpadSliderRow(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused = interactionSource.collectIsFocusedAsState().value
-    val shape = RoundedCornerShape(14.dp)
+    val shape = TvStyleTokens.PanelShape
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -348,15 +333,15 @@ internal fun TvDpadSliderRow(
             .fillMaxWidth()
             .clip(shape)
             .background(
-                if (focused) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.06f),
+                if (focused) Color.White.copy(alpha = 0.14f) else TvStyleTokens.PanelColor,
                 shape,
             )
             .border(
-                width = if (focused) 1.5.dp else 1.dp,
-                color = if (focused) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.10f),
+                width = if (focused) 2.dp else 0.dp,
+                color = if (focused) Color.White else Color.Transparent,
                 shape = shape,
             )
-            .padding(horizontal = 14.dp, vertical = 6.dp),
+            .padding(horizontal = 16.dp, vertical = 7.dp),
     ) {
         Text(
             text = label,

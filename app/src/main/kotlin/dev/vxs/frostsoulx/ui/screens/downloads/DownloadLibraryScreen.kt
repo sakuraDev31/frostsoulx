@@ -271,7 +271,9 @@ private fun DownloadLibraryScreenContent(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .hazeSource(downloadsHazeState)
+                        .then(
+                            if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") Modifier else Modifier.hazeSource(downloadsHazeState),
+                        )
                         .frostSoulMaterialGlassBackground(
                             enabled = useGlassBackground,
                             tintPrimary = dynamicGlassTint.primary,
@@ -358,9 +360,15 @@ private fun DownloadLibraryScreenContent(
                                         blendMode = BlendMode.DstIn,
                                     )
                                 }
-                                .hazeBlur(
-                                    input = headerBlurInput,
-                                    style = headerBlurStyle,
+                                .then(
+                                    if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") {
+                                        Modifier.background(dev.vxs.frostsoulx.ui.component.TvStyleTokens.PanelColorStrong)
+                                    } else {
+                                        Modifier.hazeBlur(
+                                            input = headerBlurInput,
+                                            style = headerBlurStyle,
+                                        )
+                                    },
                                 ),
                     )
                 }

@@ -1024,7 +1024,7 @@ fun Lyrics(
                                     horizontal = 24.dp,
                                     vertical = 8.dp,
                                 ).then(
-                                    if (lyricsLineBlur) {
+                                    if (lyricsLineBlur && dev.vxs.frostsoulx.BuildConfig.DEVICE != "tv") {
                                         Modifier.blur(
                                             radiusX = animatedBlur.dp,
                                             radiusY = animatedBlur.dp,

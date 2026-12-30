@@ -10,7 +10,6 @@ package dev.vxs.frostsoulx.ui.player.tv
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -46,7 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -71,6 +69,7 @@ import dev.vxs.frostsoulx.playback.ImmersiveAudioRuntime
 import dev.vxs.frostsoulx.playback.ImmersiveControls
 import dev.vxs.frostsoulx.playback.ImmersiveRoomPreset
 import dev.vxs.frostsoulx.playback.PlayerConnection
+import dev.vxs.frostsoulx.ui.component.TvStyleTokens
 import dev.vxs.frostsoulx.ui.screens.settings.readSpatialControls
 import dev.vxs.frostsoulx.ui.screens.settings.spatial.BuiltInSpatialEffects
 import dev.vxs.frostsoulx.ui.screens.settings.spatial.EqPreset
@@ -112,17 +111,8 @@ private fun TvOverlayScrimFrame(
             modifier = Modifier
                 .widthIn(max = 1040.dp)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(28.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color(0xEE181A22),
-                            Color(0xF4101218),
-                        ),
-                    ),
-                    RoundedCornerShape(28.dp),
-                )
-                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(28.dp))
+                .clip(TvStyleTokens.PanelShape)
+                .background(TvStyleTokens.PanelColorStrong, TvStyleTokens.PanelShape)
                 .padding(horizontal = 28.dp, vertical = 22.dp),
         ) {
             Row(
@@ -302,11 +292,7 @@ internal fun TvSpatialAudioContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .padding(bottom = 14.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
-                    .padding(4.dp),
+                    .padding(bottom = 14.dp),
             ) {
                 TvGlassPillButton(
                     label = "Effects & Fine Tune",
@@ -659,7 +645,7 @@ internal fun TvSpatialAudioContent(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF0A0C10)),
+                .background(Color.Transparent),
         ) {
             body()
         }
@@ -717,9 +703,8 @@ internal fun TvMoreOptionsOverlay(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(Color.White.copy(alpha = 0.06f))
-                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(18.dp))
+                .clip(TvStyleTokens.PanelShape)
+                .background(TvStyleTokens.PanelColor, TvStyleTokens.PanelShape)
                 .padding(12.dp),
         ) {
             AsyncImage(

@@ -595,7 +595,7 @@ fun LyricsV2(
                                         },
                                     bottom = (lyricsLineSpacing * 4).dp,
                                 ).then(
-                                    if (lyricsLineBlur) {
+                                    if (lyricsLineBlur && dev.vxs.frostsoulx.BuildConfig.DEVICE != "tv") {
                                         Modifier.blur(
                                             radiusX = animatedInstrBlur.dp,
                                             radiusY = animatedInstrBlur.dp,
@@ -782,7 +782,7 @@ fun LyricsV2(
                                         },
                                     bottom = (lyricsLineSpacing * 4).dp,
                                 ).then(
-                                    if (lyricsLineBlur) {
+                                    if (lyricsLineBlur && dev.vxs.frostsoulx.BuildConfig.DEVICE != "tv") {
                                         Modifier.blur(
                                             radiusX = animatedBlur.dp,
                                             radiusY = animatedBlur.dp,

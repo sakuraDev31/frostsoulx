@@ -65,8 +65,8 @@ object SpringFeedbackDefaults {
 
     const val DefaultOverlayAlpha = 0.11f
     const val FocusOverlayAlpha = 0.08f
-    const val TvFocusOverlayAlpha = 0.18f
-    const val TvFocusScale = 1.04f
+    const val TvFocusOverlayAlpha = 0.14f
+    const val TvFocusScale = 1.08f
     const val HoverOverlayAlpha = 0.05f
 
     /** Quick-tap compress threshold ratio before triggering a release rebound dip. */
@@ -464,9 +464,9 @@ private class SpringFeedbackIndicationNode(
     }
 
     private fun DrawScope.drawTvFocusRing(alpha: Float) {
-        val strokePx = 2.dp.toPx()
+        val strokePx = 2.5.dp.toPx()
         val inset = strokePx / 2f
-        val radiusPx = min(14.dp.toPx(), min(size.width, size.height) * 0.25f)
+        val radiusPx = min(16.dp.toPx(), min(size.width, size.height) * 0.28f)
         val corner = CornerRadius(radiusPx, radiusPx)
         drawRoundRect(
             color = focusBorderColor.copy(alpha = alpha),

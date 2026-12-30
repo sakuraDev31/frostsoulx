@@ -1,5 +1,6 @@
 package dev.vxs.frostsoulx.ui.frostsoul
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -52,12 +53,19 @@ fun FrostSoulBackdropSurface(
         )
     }
 
+    val isTv = dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv"
     Box(
         modifier = modifier
             .clip(shape)
-            .hazeBlur(
-                input = HazeInput.Sources(hazeState),
-                style = blurStyle,
+            .then(
+                if (isTv) {
+                    Modifier.background(dev.vxs.frostsoulx.ui.component.TvStyleTokens.PanelColor, shape)
+                } else {
+                    Modifier.hazeBlur(
+                        input = HazeInput.Sources(hazeState),
+                        style = blurStyle,
+                    )
+                },
             ),
     ) {
         Box(

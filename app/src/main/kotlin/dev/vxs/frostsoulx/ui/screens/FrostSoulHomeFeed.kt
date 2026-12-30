@@ -59,11 +59,20 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
 import dev.vxs.frostsoulx.LocalPlayerConnection
+import dev.vxs.frostsoulx.ui.component.LocalTvFocusedArtworkUrl
+import dev.vxs.frostsoulx.ui.component.TvHeroItem
+import dev.vxs.frostsoulx.ui.component.TvStyleTokens
+import dev.vxs.frostsoulx.ui.component.rememberTvAccentColor
 import dev.vxs.frostsoulx.ui.player.frostsoul.rememberFrostSoulPalette
 import dev.vxs.frostsoulx.ui.screens.settings.spatial.ContrastGuard
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -155,6 +164,7 @@ private fun FrostSoulSquareMediaCard(
     isPlaying: Boolean = false,
     showOpenPlayBadge: Boolean = false,
     dynamicAccent: Color = rememberFrostSoulDynamicAccent(),
+    onFocused: (() -> Unit)? = null,
 ) {
     val isLight = FrostSoulTheme.colors.background.luminance() > 0.5f
     val cardShape = RoundedCornerShape(StandardCardCorner)
@@ -162,6 +172,13 @@ private fun FrostSoulSquareMediaCard(
     Column(
         modifier = Modifier
             .width(StandardSquareCardWidth)
+            .then(
+                if (IsTvBuild && onFocused != null) {
+                    Modifier.onFocusChanged { if (it.isFocused) onFocused() }
+                } else {
+                    Modifier
+                },
+            )
             .clickable(onClick = onClick),
     ) {
         Box(
@@ -175,15 +192,21 @@ private fun FrostSoulSquareMediaCard(
                     ambientColor = Color(0x0C000000),
                 )
                 .clip(cardShape)
-                .background(FrostSoulTheme.colors.surfaceRaised)
-                .border(
-                    width = if (isCurrent) 1.2.dp else 0.8.dp,
-                    color = if (isCurrent) {
-                        dynamicAccent.copy(alpha = 0.65f)
+                .background(if (IsTvBuild) TvStyleTokens.PanelColor else FrostSoulTheme.colors.surfaceRaised)
+                .then(
+                    if (IsTvBuild && !isCurrent) {
+                        Modifier
                     } else {
-                        FrostSoulTheme.colors.outline.copy(alpha = if (isLight) 0.16f else 0.12f)
+                        Modifier.border(
+                            width = if (isCurrent) 1.5.dp else 0.8.dp,
+                            color = if (isCurrent) {
+                                dynamicAccent.copy(alpha = 0.72f)
+                            } else {
+                                FrostSoulTheme.colors.outline.copy(alpha = if (isLight) 0.16f else 0.12f)
+                            },
+                            shape = cardShape,
+                        )
                     },
-                    shape = cardShape,
                 ),
         ) {
             AsyncImage(
@@ -427,6 +450,52 @@ internal fun FrostSoulHomeFeed(
         FrostSoulTheme.spacing.micro).coerceAtLeast(0.dp)
     val bottomPadding = (LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding() + 24.dp).coerceAtLeast(0.dp)
 
+    val tvFocusedArtworkState = LocalTvFocusedArtworkUrl.current
+    var tvFocusedHero by remember { mutableStateOf<TvHeroItem?>(null) }
+    val defaultTvHero = remember(heroSongs, quickPicks, keepListeningItems) {
+        val leadSong = heroSongs.firstOrNull() ?: quickPicks.firstOrNull()
+        when {
+            leadSong != null -> TvHeroItem(
+                title = leadSong.title,
+                subtitle = leadSong.artists.joinToString(" • ") { it.name }.ifBlank { "FrostSoulX" },
+                artworkUrl = leadSong.song.thumbnailUrl,
+                badge = "Featured",
+                onPrimaryAction = {
+                    playerConnection.playQueue(
+                        ListQueue(
+                            title = "Quick picks",
+                            items = (quickPicks.ifEmpty { heroSongs }).map { it.toMediaItem() },
+                            startIndex = (quickPicks.ifEmpty { heroSongs }).indexOfFirst { it.id == leadSong.id }.coerceAtLeast(0),
+                        ),
+                    )
+                },
+            )
+            else -> keepListeningItems.firstOrNull()?.let { item ->
+                TvHeroItem(
+                    title = item.title,
+                    subtitle = item.frostSoulSubtitle(),
+                    artworkUrl = item.frostSoulArtwork(),
+                    badge = "Keep listening",
+                    onPrimaryAction = { item.openFromFrostSoul(playerConnection, navController) },
+                )
+            }
+        }
+    }
+    val activeTvHero = tvFocusedHero ?: defaultTvHero
+    val reportTvHero: (TvHeroItem) -> Unit = { item ->
+        if (IsTvBuild) {
+            tvFocusedHero = item
+            tvFocusedArtworkState?.value = item.artworkUrl
+        }
+    }
+    if (IsTvBuild) {
+        DisposableEffect(Unit) {
+            onDispose {
+                tvFocusedArtworkState?.value = null
+            }
+        }
+    }
+
     // The feed scrolls over the stationary canvas below
     LazyColumn(
         state = lazyListState,
@@ -471,8 +540,12 @@ internal fun FrostSoulHomeFeed(
 
         if (!isMoodSelected) {
 
-            // 2. HERO CAROUSEL (3 to 5 items with pagination dots)
-            if (heroSongs.isNotEmpty()) {
+            // 2. HERO AREA (cinematic focus-reactive hero on TV, pager carousel on phone)
+            if (IsTvBuild && activeTvHero != null) {
+                item(key = "frostsoul_tv_hero_banner") {
+                    TvHomeHeroBanner(hero = activeTvHero)
+                }
+            } else if (heroSongs.isNotEmpty()) {
                 item(key = "frostsoul_hero_carousel") {
                     FrostSoulHeroCarousel(
                         songs = heroSongs,
@@ -496,6 +569,7 @@ internal fun FrostSoulHomeFeed(
                             mediaMetadata = mediaMetadata,
                             isPlaying = isPlaying,
                             playerConnection = playerConnection,
+                            onTvHeroFocused = reportTvHero,
                         )
                     }
                 }
@@ -515,6 +589,7 @@ internal fun FrostSoulHomeFeed(
                             isPlaying = isPlaying,
                             playerConnection = playerConnection,
                             navController = navController,
+                            onTvHeroFocused = reportTvHero,
                         )
                     }
                 }
@@ -541,6 +616,7 @@ internal fun FrostSoulHomeFeed(
                         FrostSoulNewReleasesShelf(
                             releases = newReleases,
                             navController = navController,
+                            onTvHeroFocused = reportTvHero,
                         )
                     }
                 }
@@ -559,6 +635,7 @@ internal fun FrostSoulHomeFeed(
                             previewSongsByPlaylist = communityPreviewSongs,
                             navController = navController,
                             playerConnection = playerConnection,
+                            onTvHeroFocused = reportTvHero,
                         )
                     }
                 }
@@ -582,6 +659,7 @@ internal fun FrostSoulHomeFeed(
                         FrostSoulSimilarArtistsShelf(
                             artists = similarArtistsList,
                             navController = navController,
+                            onTvHeroFocused = reportTvHero,
                         )
                     }
                 }
@@ -600,6 +678,7 @@ internal fun FrostSoulHomeFeed(
                             mediaMetadata = mediaMetadata,
                             isPlaying = isPlaying,
                             playerConnection = playerConnection,
+                            onTvHeroFocused = reportTvHero,
                         )
                     }
                 }
@@ -618,6 +697,7 @@ internal fun FrostSoulHomeFeed(
                             mediaMetadata = mediaMetadata,
                             isPlaying = isPlaying,
                             playerConnection = playerConnection,
+                            onTvHeroFocused = reportTvHero,
                         )
                     }
                 }
@@ -636,6 +716,7 @@ internal fun FrostSoulHomeFeed(
                             mediaMetadata = mediaMetadata,
                             isPlaying = isPlaying,
                             playerConnection = playerConnection,
+                            onTvHeroFocused = reportTvHero,
                         )
                     }
                 }
@@ -653,6 +734,7 @@ internal fun FrostSoulHomeFeed(
                             playlists = featuredPlaylists,
                             navController = navController,
                             playerConnection = playerConnection,
+                            onTvHeroFocused = reportTvHero,
                         )
                     }
                 }
@@ -716,6 +798,103 @@ internal fun FrostSoulHomeFeed(
 // =======================================================================
 // 1. HERO CAROUSEL
 // =======================================================================
+
+@Composable
+private fun TvHomeHeroBanner(
+    hero: TvHeroItem,
+) {
+    val accent = rememberTvAccentColor(hero.artworkUrl)
+    val artShape = TvStyleTokens.PanelShape
+    Crossfade(
+        targetState = hero,
+        animationSpec = tween(durationMillis = 360),
+        label = "tv_home_hero",
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = HomeHorizontalPadding, vertical = 10.dp),
+    ) { item ->
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(28.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(164.dp)
+                    .shadow(elevation = 20.dp, shape = artShape, clip = false)
+                    .clip(artShape)
+                    .background(TvStyleTokens.PanelColor),
+            ) {
+                AsyncImage(
+                    model = item.artworkUrl,
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                if (!item.badge.isNullOrBlank()) {
+                    Text(
+                        text = item.badge.uppercase(),
+                        color = accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp,
+                    )
+                }
+                Text(
+                    text = item.title,
+                    color = Color.White,
+                    fontSize = 36.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    lineHeight = 40.sp,
+                )
+                if (item.subtitle.isNotBlank()) {
+                    Text(
+                        text = item.subtitle,
+                        color = Color.White.copy(alpha = 0.74f),
+                        fontSize = 17.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                val primaryAction = item.onPrimaryAction
+                if (primaryAction != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .clip(artShape)
+                            .background(Color.White, artShape)
+                            .clickable(onClick = primaryAction)
+                            .padding(horizontal = 22.dp, vertical = 11.dp),
+                    ) {
+                        FSIcon(
+                            painter = painterResource(R.drawable.play),
+                            contentDescription = "Play ${item.title}",
+                            tint = Color(0xFF07080C),
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = "Play",
+                            color = Color(0xFF07080C),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun FrostSoulHeroCarousel(
@@ -939,6 +1118,7 @@ private fun FrostSoulQuickPicksShelf(
     mediaMetadata: MediaMetadata?,
     isPlaying: Boolean,
     playerConnection: PlayerConnection,
+    onTvHeroFocused: (TvHeroItem) -> Unit = {},
 ) {
     val dynamicAccent = rememberFrostSoulDynamicAccent()
     LazyRow(
@@ -949,26 +1129,39 @@ private fun FrostSoulQuickPicksShelf(
         items(songs, key = { "quick_${it.id}" }, contentType = { "quick_pick" }) { song ->
             val isCurrent = song.id == mediaMetadata?.id
             val activePlaying = isCurrent && isPlaying
+            val artistLine = song.artists.joinToString(", ") { it.name }.ifBlank { "Various" }
+            val playSong: () -> Unit = {
+                if (isCurrent) {
+                    playerConnection.player.togglePlayPause()
+                } else {
+                    playerConnection.playQueue(
+                        ListQueue(
+                            title = "Quick picks",
+                            items = songs.map { it.toMediaItem() },
+                            startIndex = songs.indexOf(song),
+                        ),
+                    )
+                }
+            }
             FrostSoulSquareMediaCard(
                 title = song.title,
-                subtitle = song.artists.joinToString(", ") { it.name }.ifBlank { "Various" },
+                subtitle = artistLine,
                 artworkUrl = song.song.thumbnailUrl,
                 isCurrent = isCurrent,
                 isPlaying = activePlaying,
                 dynamicAccent = dynamicAccent,
-                onClick = {
-                    if (isCurrent) {
-                        playerConnection.player.togglePlayPause()
-                    } else {
-                        playerConnection.playQueue(
-                            ListQueue(
-                                title = "Quick picks",
-                                items = songs.map { it.toMediaItem() },
-                                startIndex = songs.indexOf(song),
-                            ),
-                        )
-                    }
+                onFocused = {
+                    onTvHeroFocused(
+                        TvHeroItem(
+                            title = song.title,
+                            subtitle = artistLine,
+                            artworkUrl = song.song.thumbnailUrl,
+                            badge = "Quick picks",
+                            onPrimaryAction = playSong,
+                        ),
+                    )
                 },
+                onClick = playSong,
             )
         }
     }
@@ -985,6 +1178,7 @@ private fun FrostSoulKeepListeningShelf(
     isPlaying: Boolean,
     playerConnection: PlayerConnection,
     navController: NavController,
+    onTvHeroFocused: (TvHeroItem) -> Unit = {},
 ) {
     val isLight = FrostSoulTheme.colors.background.luminance() > 0.5f
     val cardShape = RoundedCornerShape(StandardCardCorner)
@@ -1000,7 +1194,7 @@ private fun FrostSoulKeepListeningShelf(
                 (mediaMetadata != null && item.title == mediaMetadata.title)
             val activePlaying = isCurrent && isPlaying
 
-            val playItem = {
+            val playItem: () -> Unit = {
                 if (item is Song && item.id == mediaMetadata?.id) {
                     playerConnection.player.togglePlayPause()
                 } else {
@@ -1026,13 +1220,38 @@ private fun FrostSoulKeepListeningShelf(
                         ambientColor = Color(0x0C000000),
                     )
                     .clip(cardShape)
-                    .background(FrostSoulTheme.colors.surfaceRaised)
-                    .border(
-                        1.dp,
-                        if (isCurrent) dynamicAccent.copy(alpha = 0.55f)
-                        else if (isLight) FrostSoulTheme.colors.outline.copy(alpha = 0.14f)
-                        else FrostSoulTheme.colors.outline.copy(alpha = 0.10f),
-                        cardShape,
+                    .background(if (IsTvBuild) TvStyleTokens.PanelColor else FrostSoulTheme.colors.surfaceRaised)
+                    .then(
+                        if (IsTvBuild && !isCurrent) {
+                            Modifier
+                        } else {
+                            Modifier.border(
+                                1.dp,
+                                if (isCurrent) dynamicAccent.copy(alpha = 0.55f)
+                                else if (isLight) FrostSoulTheme.colors.outline.copy(alpha = 0.14f)
+                                else FrostSoulTheme.colors.outline.copy(alpha = 0.10f),
+                                cardShape,
+                            )
+                        },
+                    )
+                    .then(
+                        if (IsTvBuild) {
+                            Modifier.onFocusChanged { state ->
+                                if (state.isFocused) {
+                                    onTvHeroFocused(
+                                        TvHeroItem(
+                                            title = item.title,
+                                            subtitle = item.frostSoulSubtitle(),
+                                            artworkUrl = item.frostSoulArtwork(),
+                                            badge = "Keep listening",
+                                            onPrimaryAction = playItem,
+                                        ),
+                                    )
+                                }
+                            }
+                        } else {
+                            Modifier
+                        },
                     )
                     .clickable(onClick = playItem)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1301,6 +1520,7 @@ private fun FrostSoulMadeForYouShelf(
 private fun FrostSoulNewReleasesShelf(
     releases: List<AlbumItem>,
     navController: NavController,
+    onTvHeroFocused: (TvHeroItem) -> Unit = {},
 ) {
     val dynamicAccent = rememberFrostSoulDynamicAccent()
     LazyRow(
@@ -1309,14 +1529,27 @@ private fun FrostSoulNewReleasesShelf(
         horizontalArrangement = Arrangement.spacedBy(ShelfSpacing),
     ) {
         items(releases, key = { "release_${it.id}" }, contentType = { "new_release" }) { release ->
+            val subtitle = release.artists.orEmpty().joinToString(", ") { it.name }
+                .ifBlank { release.year?.toString() ?: "New release" }
+            val openAlbum: () -> Unit = { navController.navigate("album/${release.id}") }
             FrostSoulSquareMediaCard(
                 title = release.title,
-                subtitle = release.artists.orEmpty().joinToString(", ") { it.name }
-                    .ifBlank { release.year?.toString() ?: "New release" },
+                subtitle = subtitle,
                 artworkUrl = release.thumbnail,
                 showOpenPlayBadge = true,
                 dynamicAccent = dynamicAccent,
-                onClick = { navController.navigate("album/${release.id}") },
+                onFocused = {
+                    onTvHeroFocused(
+                        TvHeroItem(
+                            title = release.title,
+                            subtitle = subtitle,
+                            artworkUrl = release.thumbnail,
+                            badge = "New release",
+                            onPrimaryAction = openAlbum,
+                        ),
+                    )
+                },
+                onClick = openAlbum,
             )
         }
     }
@@ -1332,9 +1565,10 @@ private fun FrostSoulCommunityPlaylistsShelf(
     previewSongsByPlaylist: Map<String, List<SongItem>> = emptyMap(),
     navController: NavController,
     playerConnection: PlayerConnection,
+    onTvHeroFocused: (TvHeroItem) -> Unit = {},
 ) {
     val isLight = FrostSoulTheme.colors.background.luminance() > 0.5f
-    val cardShape = RoundedCornerShape(WideCardCorner)
+    val cardShape = if (IsTvBuild) TvStyleTokens.PanelShape else RoundedCornerShape(WideCardCorner)
 
     LazyRow(
         state = rememberRememberedRowState("home_community_playlists"),
@@ -1342,7 +1576,7 @@ private fun FrostSoulCommunityPlaylistsShelf(
         horizontalArrangement = Arrangement.spacedBy(ShelfSpacing),
     ) {
         items(playlists, key = { "comm_${it.id}" }, contentType = { "community_playlist" }) { playlist ->
-            val playPlaylist = {
+            val playPlaylist: () -> Unit = {
                 val endpoint = playlist.playEndpoint
                 if (endpoint != null) {
                     playerConnection.playQueue(YouTubeQueue(endpoint))
@@ -1363,12 +1597,30 @@ private fun FrostSoulCommunityPlaylistsShelf(
                         ambientColor = Color(0x0C000000),
                     )
                     .clip(cardShape)
-                    .background(FrostSoulTheme.colors.surfaceRaised)
-                    .border(
-                        1.dp,
-                        if (isLight) FrostSoulTheme.colors.outline.copy(alpha = 0.14f)
-                        else FrostSoulTheme.colors.outline.copy(alpha = 0.10f),
-                        cardShape,
+                    .background(if (IsTvBuild) TvStyleTokens.PanelColor else FrostSoulTheme.colors.surfaceRaised)
+                    .then(
+                        if (IsTvBuild) {
+                            Modifier.onFocusChanged { state ->
+                                if (state.isFocused) {
+                                    onTvHeroFocused(
+                                        TvHeroItem(
+                                            title = playlist.title,
+                                            subtitle = playlist.author?.name.orEmpty().ifBlank { "Playlist" },
+                                            artworkUrl = playlist.thumbnail,
+                                            badge = "Playlist",
+                                            onPrimaryAction = playPlaylist,
+                                        ),
+                                    )
+                                }
+                            }
+                        } else {
+                            Modifier.border(
+                                1.dp,
+                                if (isLight) FrostSoulTheme.colors.outline.copy(alpha = 0.14f)
+                                else FrostSoulTheme.colors.outline.copy(alpha = 0.10f),
+                                cardShape,
+                            )
+                        },
                     )
                     .clickable { navController.navigate("online_playlist/${playlist.id}") }
                     .padding(12.dp),
@@ -1456,6 +1708,7 @@ private fun FrostSoulCommunityPlaylistsShelf(
 private fun FrostSoulSimilarArtistsShelf(
     artists: List<Artist>,
     navController: NavController,
+    onTvHeroFocused: (TvHeroItem) -> Unit = {},
 ) {
     LazyRow(
         state = rememberRememberedRowState("home_artists"),
@@ -1463,18 +1716,41 @@ private fun FrostSoulSimilarArtistsShelf(
         horizontalArrangement = Arrangement.spacedBy(ShelfSpacing),
     ) {
         items(artists, key = { "artist_${it.id}" }, contentType = { "artist" }) { artist ->
+            val openArtist: () -> Unit = { navController.navigate("artist/${artist.id}") }
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .width(if (IsTvBuild) 124.dp else 92.dp)
-                    .clickable { navController.navigate("artist/${artist.id}") },
+                    .then(
+                        if (IsTvBuild) {
+                            Modifier.onFocusChanged { state ->
+                                if (state.isFocused) {
+                                    onTvHeroFocused(
+                                        TvHeroItem(
+                                            title = artist.title,
+                                            subtitle = "Artist",
+                                            artworkUrl = artist.artist.thumbnailUrl,
+                                            badge = "Artist",
+                                            onPrimaryAction = openArtist,
+                                        ),
+                                    )
+                                }
+                            }
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .clickable(onClick = openArtist),
             ) {
                 Box(
                     modifier = Modifier
                         .size(if (IsTvBuild) 112.dp else 84.dp)
                         .clip(CircleShape)
-                        .background(FrostSoulTheme.colors.surfaceRaised)
-                        .border(1.dp, FrostSoulTheme.colors.outline.copy(alpha = 0.20f), CircleShape),
+                        .background(if (IsTvBuild) TvStyleTokens.PanelColor else FrostSoulTheme.colors.surfaceRaised)
+                        .then(
+                            if (IsTvBuild) Modifier
+                            else Modifier.border(1.dp, FrostSoulTheme.colors.outline.copy(alpha = 0.20f), CircleShape),
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     val avatarUrl = artist.artist.thumbnailUrl
@@ -1520,6 +1796,7 @@ private fun FrostSoulForgottenFavoritesShelf(
     mediaMetadata: MediaMetadata?,
     isPlaying: Boolean,
     playerConnection: PlayerConnection,
+    onTvHeroFocused: (TvHeroItem) -> Unit = {},
 ) {
     val isLight = FrostSoulTheme.colors.background.luminance() > 0.5f
     val cardShape = RoundedCornerShape(StandardCardCorner)
@@ -1534,7 +1811,7 @@ private fun FrostSoulForgottenFavoritesShelf(
             val isCurrent = song.id == mediaMetadata?.id
             val activePlaying = isCurrent && isPlaying
 
-            val playSong = {
+            val playSong: () -> Unit = {
                 if (isCurrent) {
                     playerConnection.player.togglePlayPause()
                 } else {
@@ -1558,13 +1835,38 @@ private fun FrostSoulForgottenFavoritesShelf(
                         clip = false,
                     )
                     .clip(cardShape)
-                    .background(FrostSoulTheme.colors.surfaceRaised)
-                    .border(
-                        1.dp,
-                        if (isCurrent) dynamicAccent.copy(alpha = 0.55f)
-                        else if (isLight) FrostSoulTheme.colors.outline.copy(alpha = 0.14f)
-                        else FrostSoulTheme.colors.outline.copy(alpha = 0.10f),
-                        cardShape,
+                    .background(if (IsTvBuild) TvStyleTokens.PanelColor else FrostSoulTheme.colors.surfaceRaised)
+                    .then(
+                        if (IsTvBuild && !isCurrent) {
+                            Modifier
+                        } else {
+                            Modifier.border(
+                                1.dp,
+                                if (isCurrent) dynamicAccent.copy(alpha = 0.55f)
+                                else if (isLight) FrostSoulTheme.colors.outline.copy(alpha = 0.14f)
+                                else FrostSoulTheme.colors.outline.copy(alpha = 0.10f),
+                                cardShape,
+                            )
+                        },
+                    )
+                    .then(
+                        if (IsTvBuild) {
+                            Modifier.onFocusChanged { state ->
+                                if (state.isFocused) {
+                                    onTvHeroFocused(
+                                        TvHeroItem(
+                                            title = song.title,
+                                            subtitle = song.artists.joinToString(" • ") { it.name }.ifBlank { "Forgotten favorite" },
+                                            artworkUrl = song.song.thumbnailUrl,
+                                            badge = "Forgotten favorite",
+                                            onPrimaryAction = playSong,
+                                        ),
+                                    )
+                                }
+                            }
+                        } else {
+                            Modifier
+                        },
                     )
                     .clickable(onClick = playSong)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1644,6 +1946,7 @@ private fun FrostSoulTrendingSongsShelf(
     mediaMetadata: MediaMetadata?,
     isPlaying: Boolean,
     playerConnection: PlayerConnection,
+    onTvHeroFocused: (TvHeroItem) -> Unit = {},
 ) {
     val dynamicAccent = rememberFrostSoulDynamicAccent()
     LazyRow(
@@ -1667,6 +1970,21 @@ private fun FrostSoulTrendingSongsShelf(
 
             val isCurrent = id == mediaMetadata?.id
             val activePlaying = isCurrent && isPlaying
+            val playItem: () -> Unit = {
+                when (item) {
+                    is Song -> {
+                        if (isCurrent) playerConnection.player.togglePlayPause()
+                        else playerConnection.playQueue(ListQueue(items = listOf(item.toMediaItem())))
+                    }
+                    is SongItem -> {
+                        if (isCurrent) playerConnection.player.togglePlayPause()
+                        else {
+                            val endpoint = item.endpoint ?: WatchEndpoint(videoId = item.id)
+                            playerConnection.playQueue(YouTubeQueue(endpoint, item.toMediaMetadata()))
+                        }
+                    }
+                }
+            }
 
             FrostSoulSquareMediaCard(
                 title = title,
@@ -1675,21 +1993,18 @@ private fun FrostSoulTrendingSongsShelf(
                 isCurrent = isCurrent,
                 isPlaying = activePlaying,
                 dynamicAccent = dynamicAccent,
-                onClick = {
-                    when (item) {
-                        is Song -> {
-                            if (isCurrent) playerConnection.player.togglePlayPause()
-                            else playerConnection.playQueue(ListQueue(items = listOf(item.toMediaItem())))
-                        }
-                        is SongItem -> {
-                            if (isCurrent) playerConnection.player.togglePlayPause()
-                            else {
-                                val endpoint = item.endpoint ?: WatchEndpoint(videoId = item.id)
-                                playerConnection.playQueue(YouTubeQueue(endpoint, item.toMediaMetadata()))
-                            }
-                        }
-                    }
+                onFocused = {
+                    onTvHeroFocused(
+                        TvHeroItem(
+                            title = title,
+                            subtitle = artist.ifBlank { "Trending" },
+                            artworkUrl = artworkUrl,
+                            badge = "Trending",
+                            onPrimaryAction = playItem,
+                        ),
+                    )
                 },
+                onClick = playItem,
             )
         }
     }

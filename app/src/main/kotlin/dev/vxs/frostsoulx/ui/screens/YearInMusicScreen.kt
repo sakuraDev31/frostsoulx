@@ -780,15 +780,23 @@ private fun TopSongRecapCard(
                     onLongClick = onLongClick,
                 ),
     ) {
-        AsyncImage(
-            model = imageModel,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .blur(18.dp),
-        )
+        if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv" && imageModel is String) {
+            dev.vxs.frostsoulx.ui.component.TvBlurredBackdrop(
+                artworkUrl = imageModel,
+                darkScrimAlpha = 0.65f,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            AsyncImage(
+                model = imageModel,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .then(if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") Modifier else Modifier.blur(18.dp)),
+            )
+        }
         Box(
             modifier =
                 Modifier

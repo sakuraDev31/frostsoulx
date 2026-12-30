@@ -280,7 +280,10 @@ import dev.vxs.frostsoulx.ui.component.MarkdownText
 import dev.vxs.frostsoulx.ui.component.NetworkStatusBanner
 import dev.vxs.frostsoulx.ui.component.StarDialog
 import dev.vxs.frostsoulx.ui.component.TopSearch
+import dev.vxs.frostsoulx.ui.component.LocalTvFocusedArtworkUrl
+import dev.vxs.frostsoulx.ui.component.TvBlurredBackdrop
 import dev.vxs.frostsoulx.ui.component.TvNavigationRail
+import dev.vxs.frostsoulx.ui.component.rememberTvAccentColor
 import dev.vxs.frostsoulx.ui.component.rememberBottomSheetState
 import dev.vxs.frostsoulx.ui.component.shimmer.ShimmerTheme
 import dev.vxs.frostsoulx.ui.frostsoul.rememberFrostSoulDynamicAccent
@@ -1550,6 +1553,21 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
+                    val tvFocusedArtworkUrl = remember { mutableStateOf<String?>(null) }
+                    val tvMediaMetadata =
+                        if (isTvDevice) {
+                            playerConnection?.mediaMetadata?.collectAsStateWithLifecycle()?.value
+                        } else {
+                            null
+                        }
+                    val tvBackdropUrl = tvFocusedArtworkUrl.value ?: tvMediaMetadata?.thumbnailUrl
+                    val tvAccent =
+                        if (isTvDevice) {
+                            rememberTvAccentColor(tvBackdropUrl)
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
+
                     CompositionLocalProvider(
                         LocalHapticFeedback provides customHaptic,
                         LocalAnimationsDisabled provides disableAnimations,
@@ -1562,6 +1580,7 @@ class MainActivity : ComponentActivity() {
                         LocalSyncUtils provides syncUtils,
                         dev.vxs.frostsoulx.ui.component.LocalBottomSheetPageState provides bottomSheetPageState,
                         dev.vxs.frostsoulx.ui.component.LocalMenuState provides menuState,
+                        LocalTvFocusedArtworkUrl provides if (isTvDevice) tvFocusedArtworkUrl else null,
                     ) {
                         var showTvNowPlaying by rememberSaveable { mutableStateOf(false) }
                         var wasTvNowPlayingVisible by remember { mutableStateOf(false) }
@@ -1592,6 +1611,12 @@ class MainActivity : ComponentActivity() {
                             }
                             wasTvNowPlayingVisible = isTvNowPlayingVisible
                         }
+                        if (isTvDevice) {
+                            TvBlurredBackdrop(
+                                artworkUrl = tvBackdropUrl,
+                                darkScrimAlpha = 0.66f,
+                            )
+                        }
                         Row {
                             AnimatedVisibility(
                                 visible = useRail && shouldShowNavigationBar,
@@ -1618,9 +1643,9 @@ class MainActivity : ComponentActivity() {
                                             } else {
                                                 contentAreaFocusRequester
                                             },
-                                        showNowPlayingButton =
-                                            playerConnection?.mediaMetadata?.collectAsStateWithLifecycle()?.value != null,
+                                        showNowPlayingButton = tvMediaMetadata != null,
                                         nowPlayingSelected = showTvNowPlaying || playerBottomSheetState.isExpanded,
+                                        accentColor = tvAccent,
                                         onOpenNowPlaying = {
                                             showTvNowPlaying = true
                                         },
@@ -2249,9 +2274,15 @@ class MainActivity : ComponentActivity() {
                                                                 blendMode = BlendMode.DstIn,
                                                             )
                                                         }
-                                                        .hazeBlur(
-                                                            input = navBlurInput,
-                                                            style = navBlurStyle,
+                                                        .then(
+                                                            if (isTvDevice) {
+                                                                Modifier
+                                                            } else {
+                                                                Modifier.hazeBlur(
+                                                                    input = navBlurInput,
+                                                                    style = navBlurStyle,
+                                                                )
+                                                            },
                                                         ),
                                             )
                                             FloatingNavigationToolbar(
@@ -2590,7 +2621,9 @@ class MainActivity : ComponentActivity() {
                                                 } else {
                                                     Modifier
                                                 },
-                                            ).hazeSource(frostSoulHazeState).nestedScroll(
+                                            ).then(
+                                                if (isTvDevice) Modifier else Modifier.hazeSource(frostSoulHazeState),
+                                            ).nestedScroll(
                                                 // Step 2b: the NavHost-level connection now serves
                                                 // ONLY shell-driven sub-screens (Album/Artist/
                                                 // Playlist/...). Home and Search attach their own

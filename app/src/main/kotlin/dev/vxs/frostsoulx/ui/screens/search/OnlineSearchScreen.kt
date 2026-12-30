@@ -85,7 +85,13 @@ fun OnlineSearchScreen(
         viewModel.updateQuery(query)
     }
 
-    val backgroundColor = if (pureBlack) SearchTheme.SearchBarBackground else MaterialTheme.colorScheme.background
+    val isTv = dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv"
+    val backgroundColor =
+        when {
+            isTv -> Color.Black.copy(alpha = 0.28f)
+            pureBlack -> SearchTheme.SearchBarBackground
+            else -> MaterialTheme.colorScheme.background
+        }
     val distinctResultItems = remember(viewState.items) { viewState.items.distinctBy { it.id } }
 
     Box(

@@ -131,18 +131,20 @@ fun HomeScreen(
                         if (headerScrollConnection != null) Modifier.nestedScroll(headerScrollConnection) else Modifier,
                     ),
         ) {
-            Box(
-                modifier =
-                    Modifier
-                        .matchParentSize()
-                        .graphicsLayer()
-                        .frostSoulMaterialGlassBackground(
-                            enabled = glassBackgroundEnabled,
-                            tintPrimary = dynamicGlassTint.primary,
-                            tintTertiary = dynamicGlassTint.tertiary,
-                            tintSecondary = dynamicGlassTint.secondary,
-                        ),
-            )
+            if (dev.vxs.frostsoulx.BuildConfig.DEVICE != "tv") {
+                Box(
+                    modifier =
+                        Modifier
+                            .matchParentSize()
+                            .graphicsLayer()
+                            .frostSoulMaterialGlassBackground(
+                                enabled = glassBackgroundEnabled,
+                                tintPrimary = dynamicGlassTint.primary,
+                                tintTertiary = dynamicGlassTint.tertiary,
+                                tintSecondary = dynamicGlassTint.secondary,
+                            ),
+                )
+            }
             when (val state = screenState) {
                 HomeScreenState.Loading -> FrostSoulHomeLoading()
                 HomeScreenState.Empty -> FrostSoulHomeEmpty(onRetry = { viewModel.onAction(HomeAction.Refresh) })

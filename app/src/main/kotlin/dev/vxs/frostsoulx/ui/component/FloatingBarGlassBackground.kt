@@ -8,6 +8,7 @@
 package dev.vxs.frostsoulx.ui.component
 
 import android.os.Build
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -84,10 +85,16 @@ fun FloatingBarBlurBackground(
         }
     }
     Box(
-        modifier = modifier.hazeBlur(
-            input = hazeInput,
-            style = blurStyle,
-            expandLayerBounds = true,
+        modifier = modifier.then(
+            if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") {
+                Modifier.background(dev.vxs.frostsoulx.ui.component.TvStyleTokens.PanelColorStrong)
+            } else {
+                Modifier.hazeBlur(
+                    input = hazeInput,
+                    style = blurStyle,
+                    expandLayerBounds = true,
+                )
+            },
         ),
     )
 }
@@ -125,10 +132,16 @@ private fun FrostedGlassBackground(
     }
     Box(
         modifier = modifier
-            .hazeBlur(
-                input = hazeInput,
-                style = blurStyle,
-                expandLayerBounds = true,
+            .then(
+                if (dev.vxs.frostsoulx.BuildConfig.DEVICE == "tv") {
+                    Modifier.background(dev.vxs.frostsoulx.ui.component.TvStyleTokens.PanelColor, shape)
+                } else {
+                    Modifier.hazeBlur(
+                        input = hazeInput,
+                        style = blurStyle,
+                        expandLayerBounds = true,
+                    )
+                },
             )
             .border(width = 1.dp, brush = rimBrush, shape = shape),
     )
